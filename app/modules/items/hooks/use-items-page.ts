@@ -1,8 +1,9 @@
 "use client";
 
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 
-import type { LoadStatus, ItemsPageFilters, UseItemsPageResult } from "../types/use-items-page.types";
+import type { ItemsPageFilters, UseItemsPageResult } from "../types/use-items-page.types";
 import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -11,14 +12,16 @@ import { listItems } from "@/app/modules/items/services/items.service";
 import type { Category, Item } from "@/app/modules/items/types/items.types";
 
 const CATEGORIES_PER_PAGE = 5;
+const EMPTY_CATEGORIES: Category[] = [];
+const EMPTY_ITEMS: Item[] = [];
 
 export function useItemsPage(): UseItemsPageResult {
   const describeError = useApiErrorMessage();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [items, setItems] = useState<Item[]>([]);
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const { data, status, hasLoaded, isRefreshing, actionsDisabled, error, accept, fail } =
+    useListResult<{ categories: Category[]; items: Item[] }>(String(tick));
+  const categories = data?.categories ?? EMPTY_CATEGORIES;
+  const items = data?.items ?? EMPTY_ITEMS;
   const [requestedPage, setPage] = useUrlState("page", 1);
 
   const [filters, setFilters] = useUrlState<ItemsPageFilters>("", {
@@ -28,8 +31,6 @@ export function useItemsPage(): UseItemsPageResult {
   });
 
   const refresh = useCallback(() => {
-    setStatus("loading");
-    setError(null);
     setTick((value) => value + 1);
   }, []);
 
@@ -38,22 +39,19 @@ export function useItemsPage(): UseItemsPageResult {
 
     Promise.all([listCategories(controller.signal), listItems(undefined, controller.signal)])
       .then(([categoryList, itemList]) => {
-        setCategories(categoryList.filter((category) => !category.isDeleted));
-        setItems(itemList.filter((item) => !item.isDeleted));
-        setStatus("success");
-        setError(null);
+        if (controller.signal.aborted) return;
+        accept({
+          categories: categoryList.filter((category) => !category.isDeleted),
+          items: itemList.filter((item) => !item.isDeleted),
+        });
       })
       .catch((loadError: unknown) => {
         if (controller.signal.aborted) return;
-        const message = describeError(loadError, "Request failed");
-        setCategories([]);
-        setItems([]);
-        setStatus("error");
-        setError(message);
+        fail(describeError(loadError, "Request failed"));
       });
 
     return () => controller.abort();
-  }, [tick]);
+  }, [accept, describeError, fail]);
 
   const filteredItems = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
@@ -135,6 +133,9 @@ export function useItemsPage(): UseItemsPageResult {
     totalPages,
     setPage,
     status,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     error,
     refresh,
     filters,

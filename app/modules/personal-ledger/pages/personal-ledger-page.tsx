@@ -71,7 +71,7 @@ export function PersonalLedgerPage() {
     >
       <div className="space-y-5">
         <PersonalLedgerSummary
-          summary={state.resource.error ? undefined : state.resource.data?.summary}
+          summary={state.resource.data?.summary}
           loading={state.resource.loading}
         />
         <PersonalLedgerFilters filters={state.filters} onChange={state.changeFilters} />
@@ -82,9 +82,14 @@ export function PersonalLedgerPage() {
             onEdit={edit}
             onDelete={remove}
             onContact={contact}
+            actionsDisabled={state.resource.actionsDisabled}
           />
           {state.resource.data ? (
-            <PersonalLedgerPagination meta={state.resource.data.meta} onChange={state.setPage} />
+            <PersonalLedgerPagination
+              meta={state.resource.data.meta}
+              disabled={state.resource.actionsDisabled}
+              onChange={state.setPage}
+            />
           ) : null}
         </PersonalLedgerResourceState>
       </div>

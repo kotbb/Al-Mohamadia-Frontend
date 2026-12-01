@@ -50,7 +50,9 @@ assert.equal(readUrlState(new URLSearchParams("hasDebt=0"), "hasDebt", "hasDebt"
 let address = new URL("https://shop.test/ar/invoices?q=timber&page=3&new=1#rows");
 const metadata = { existingFrameworkState: true, app: { index: 4 } };
 const writes = [];
+const urlStateEvents = [];
 globalThis.window = {
+  dispatchEvent: (event) => urlStateEvents.push(event.type),
   get location() {
     return address;
   },
@@ -101,6 +103,7 @@ assert.equal(address.searchParams.get("q"), "timber");
 assert.equal(address.searchParams.get("new"), "1");
 assert.equal(address.hash, "#rows");
 assert.deepEqual(writes.at(-1).state, metadata, "URL changes must retain framework/app history metadata");
+assert.deepEqual(urlStateEvents, ["app:url-state-replaced"]);
 cursor = 0;
 [page, setPage] = hookModule.exports.useUrlState("page", 1);
 assert.equal(page, 4);
@@ -130,6 +133,7 @@ const nativeState = {
   app: { entry: "origin", position: 4 },
 };
 const boundaryWindow = {
+  dispatchEvent() {},
   get location() {
     return address;
   },

@@ -1,14 +1,15 @@
 "use client";
 
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 import { useUrlSearch } from "@/app/modules/shared/hooks/use-url-search";
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
 
-import type { ListStatus, StatusFilter, PeriodFilter, InvoicesToastState } from "../types/use-invoices.types";
+import type { StatusFilter, PeriodFilter, InvoicesToastState } from "../types/use-invoices.types";
 import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
 
 import { useCallback, useEffect, useState } from "react";
 import { cancelSalesInvoice, listSalesInvoices } from "@/app/modules/invoices/services/invoices.service";
-import type { SalesInvoice, SalesInvoiceListItem } from "@/app/modules/invoices/types/invoices.types";
+import type { SalesInvoice, SalesInvoiceListResponse } from "@/app/modules/invoices/types/invoices.types";
 import { todayIsoDate } from "@/app/modules/invoices/utils/format-invoice-date";
 
 const PAGE_SIZE = 10;
@@ -18,10 +19,7 @@ export function useInvoices(options?: { customerId?: string; pageSize?: number }
   const customerId = options?.customerId;
   const pageSize = options?.pageSize ?? PAGE_SIZE;
   const describeError = useApiErrorMessage();
-  const [invoices, setInvoices] = useState<SalesInvoiceListItem[]>([]);
   const [page, setPage] = useUrlState(customerId ? "invoicePage" : "page", 1);
-  const [total, setTotal] = useState(0);
-  const [summaryTotalAmount, setSummaryTotalAmount] = useState(0);
   const [statusFilter, setStatusFilter] = useUrlState<StatusFilter>("status", "all", ["all", "saved", "cancelled"]);
   const [periodFilter, setPeriodFilter] = useUrlState<PeriodFilter>("period", "off", [
     "off",
@@ -41,14 +39,11 @@ export function useInvoices(options?: { customerId?: string; pageSize?: number }
     customerId ? "invoicePage" : "page",
     SEARCH_DEBOUNCE_MS,
   );
-  const [listStatus, setListStatus] = useState<ListStatus>("loading");
-  const [listError, setListError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [toast, setToast] = useState<InvoicesToastState | null>(null);
   const [confirmInvoice, setConfirmInvoice] = useState<SalesInvoice | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [loadedRequestKey, setLoadedRequestKey] = useState<string | null>(null);
   const requestKey = JSON.stringify([
     customerId,
     pageSize,
@@ -61,21 +56,15 @@ export function useInvoices(options?: { customerId?: string; pageSize?: number }
     page,
     tick,
   ]);
-  const hasLoaded = loadedRequestKey !== null;
-  const actionsDisabled = loadedRequestKey !== requestKey || listStatus !== "success";
-  const isRefreshing = hasLoaded && listStatus !== "error" && actionsDisabled;
+  const { data, status: listStatus, hasLoaded, actionsDisabled, isRefreshing, error: listError, accept, fail } =
+    useListResult<SalesInvoiceListResponse>(requestKey, customerId);
 
   const refresh = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setTick((value) => value + 1);
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    setListStatus("loading");
-    setListError(null);
-
     listSalesInvoices(
       {
         customerId,
@@ -91,19 +80,10 @@ export function useInvoices(options?: { customerId?: string; pageSize?: number }
       controller.signal,
     )
       .then((result) => {
-        if (controller.signal.aborted) return;
-        setInvoices(result.items);
-        setTotal(result.meta.total);
-        setSummaryTotalAmount(result.summary?.totalAmount ?? 0);
-        setListStatus("success");
-        setLoadedRequestKey(requestKey);
-        setListError(null);
+        if (!controller.signal.aborted) accept(result);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = describeError(error, "Failed to load invoices");
-        setListStatus("error");
-        setListError(message);
+        if (!controller.signal.aborted) fail(describeError(error, "Failed to load invoices"));
       });
 
     return () => controller.abort();
@@ -116,12 +96,12 @@ export function useInvoices(options?: { customerId?: string; pageSize?: number }
     periodDate,
     customRange,
     page,
-    tick,
-    requestKey,
+    accept,
+    fail,
     describeError,
   ]);
 
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const totalPages = Math.max(1, Math.ceil((data?.meta.total ?? 0) / pageSize));
 
   function clearToast() {
     setToast(null);
@@ -157,9 +137,10 @@ export function useInvoices(options?: { customerId?: string; pageSize?: number }
   }
 
   return {
-    invoices,
-    summaryTotalAmount,
+    invoices: data?.items ?? [],
+    summaryTotalAmount: data?.summary?.totalAmount ?? 0,
     page,
+    resolvedPage: data?.meta.page ?? page,
     totalPages,
     setPage,
     statusFilter,

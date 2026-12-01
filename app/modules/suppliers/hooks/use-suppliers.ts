@@ -1,5 +1,6 @@
 "use client";
 
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 import { useUrlSearch } from "@/app/modules/shared/hooks/use-url-search";
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
 
@@ -7,7 +8,7 @@ import { isOptionalMobile, normalizeMobile } from "@/app/modules/shared/utils/eg
 import { isSignedMoneyAmount } from "@/app/modules/shared/utils/money-validation";
 import { useTranslations } from "next-intl";
 
-import type { ListStatus, DebtFilter, SuppliersToastState, SuppliersConfirmKind } from "../types/use-suppliers.types";
+import type { DebtFilter, SuppliersToastState, SuppliersConfirmKind } from "../types/use-suppliers.types";
 import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
 
 import { useRef, useCallback, useEffect, useState } from "react";
@@ -18,7 +19,7 @@ import {
   mergeSuppliers,
   updateSupplier,
 } from "@/app/modules/suppliers/services/suppliers.service";
-import type { Supplier } from "@/app/modules/suppliers/types/suppliers.types";
+import type { Supplier, SupplierListResponse } from "@/app/modules/suppliers/types/suppliers.types";
 
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -27,15 +28,14 @@ export function useSuppliers() {
   const describeError = useApiErrorMessage();
   const shared = useTranslations("shared");
   const account = useTranslations("accountDetails");
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [totalOwed, setTotalOwed] = useState(0);
   const [page, setPage] = useUrlState("page", 1);
-  const [total, setTotal] = useState(0);
   const [debtFilter, setDebtFilter] = useUrlState<DebtFilter>("hasDebt", "all");
   const [searchInput, setSearchInput, debouncedQ] = useUrlSearch("q", "page", SEARCH_DEBOUNCE_MS);
-  const [listStatus, setListStatus] = useState<ListStatus>("loading");
-  const [listError, setListError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+
+  const requestKey = JSON.stringify([debouncedQ, debtFilter, page, tick]);
+  const { data, status: listStatus, hasLoaded, isRefreshing, actionsDisabled, error: listError, accept, fail } =
+    useListResult<SupplierListResponse>(requestKey);
 
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -63,8 +63,6 @@ export function useSuppliers() {
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setTick((value) => value + 1);
   }, []);
 
@@ -81,25 +79,15 @@ export function useSuppliers() {
       },
       controller.signal,
     )
-      .then((list) => {
-        setSuppliers(list.items);
-        setTotal(list.meta.total);
-        setTotalOwed(list.summary.totalOwed);
-        setListStatus("success");
-        setListError(null);
+      .then((result) => {
+        if (!controller.signal.aborted) accept(result);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = describeError(error, "Request failed");
-        setSuppliers([]);
-        setTotal(0);
-        setTotalOwed(0);
-        setListError(message);
-        setListStatus("error");
+        if (!controller.signal.aborted) fail(describeError(error, "Request failed"));
       });
 
     return () => controller.abort();
-  }, [tick, page, debtFilter, debouncedQ]);
+  }, [debouncedQ, debtFilter, page, accept, fail, describeError]);
 
   const clearToast = useCallback(() => setToast(null), []);
 
@@ -324,6 +312,8 @@ export function useSuppliers() {
     [setDebtFilter, setPage],
   );
 
+  const suppliers = data?.items ?? [];
+  const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return {
@@ -332,8 +322,8 @@ export function useSuppliers() {
     },
     restoreForm: () => (lastOpenedForm.current ? openEdit(lastOpenedForm.current) : openCreate()),
     suppliers,
-    totalOwed,
-    page,
+    totalOwed: data?.summary?.totalOwed ?? 0,
+    page: data?.meta.page ?? page,
     totalPages,
     total,
     setPage,
@@ -343,6 +333,9 @@ export function useSuppliers() {
     setSearchInput,
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     formMode,
     isFormOpen,

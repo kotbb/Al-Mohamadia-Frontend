@@ -38,6 +38,7 @@ export class AppHistory implements AppNavigation {
     this.current = { ...this.current, url: this.url() };
     this.write(this.current);
     browser.addEventListener("popstate", this.onPop, true);
+    browser.addEventListener("app:url-state-replaced", this.commit);
     browser.addEventListener("beforeunload", this.onUnload);
     browser.addEventListener("click", this.onClick, true);
   }
@@ -118,7 +119,7 @@ export class AppHistory implements AppNavigation {
     const url = this.localize(safeReturnPath(href, "/"));
     if (url === this.url()) return;
     this.browser.dispatchEvent(new Event("app:before-navigation"));
-    this.browser.dispatchEvent(new Event("app-navigation-leave"));
+    this.browser.dispatchEvent(new CustomEvent("app-navigation-leave", { detail: this.url() }));
     this.current = { ...this.current, url: this.url() };
     this.pending = nextHistoryEntry(this.current, url, crypto.randomUUID(), replace);
     // A saved-result entry can browse another invoice using replace. Keep its
@@ -207,7 +208,7 @@ export class AppHistory implements AppNavigation {
       return;
     }
     if (!target) return; // Cross-document exits use the browser's native unload guard.
-    this.browser.dispatchEvent(new Event("app-navigation-leave"));
+    this.browser.dispatchEvent(new CustomEvent("app-navigation-leave", { detail: this.current.url }));
     target = { ...target, url: this.url() };
     const previous = this.current;
     if (target.layers.some((key) => this.retired.has(key))) {
@@ -295,6 +296,7 @@ export class AppHistory implements AppNavigation {
   dispose = () => {
     this.disposed = true;
     this.browser.removeEventListener("popstate", this.onPop, true);
+    this.browser.removeEventListener("app:url-state-replaced", this.commit);
     this.browser.removeEventListener("beforeunload", this.onUnload);
     this.browser.removeEventListener("click", this.onClick, true);
   };

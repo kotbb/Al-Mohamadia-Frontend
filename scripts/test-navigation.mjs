@@ -64,6 +64,7 @@ function driver({ deferred = false } = {}) {
   const stack = [{ url: "/en/invoices?page=3", state: { framework: "preserved" } }];
   let at = 0;
   const navigations = [];
+  const scrollDepartures = [];
   let question;
   const storage = new Map();
   const browser = {
@@ -76,6 +77,7 @@ function driver({ deferred = false } = {}) {
       listeners.delete(type);
     },
     dispatchEvent(event) {
+      if (event.type === "app-navigation-leave") scrollDepartures.push(event.detail);
       listeners.get(event.type)?.(event);
     },
     history: {
@@ -123,6 +125,7 @@ function driver({ deferred = false } = {}) {
     },
   );
   return {
+    scrollDepartures,
     finishNavigation() {
       const { url, replace } = queuedNavigation;
       if (replace) browser.history.replaceState(browser.history.state, "", url);
@@ -319,6 +322,20 @@ test("ordinary adjacent same-URL entries do not recursively traverse to the firs
   d.controller.back();
   assert.equal(d.at, 1);
 });
+test("scroll departure reports the current URL on push, Back, and Forward", () => {
+  const d = driver();
+  const filtered = "/en/invoices?q=wood&page=2";
+  const detail = "/en/invoices/5";
+  d.browser.history.replaceState(d.browser.history.state, "", filtered);
+  d.controller.push(detail);
+  const detailWithFilter = detail + "?auditPage=2";
+  d.browser.history.replaceState(d.browser.history.state, "", detailWithFilter);
+  d.browser.dispatchEvent(new Event("app:url-state-replaced"));
+  d.controller.back();
+  d.browser.history.go(1);
+  assert.deepEqual(d.scrollDepartures, [filtered, detailWithFilter, filtered]);
+});
+
 test("dashboard to list to detail to profile returns exactly one page per action", () => {
   const d = driver();
   d.browser.history.replaceState(d.browser.history.state, "", "/en");

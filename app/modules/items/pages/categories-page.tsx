@@ -5,11 +5,12 @@ import { AppShell } from "@/app/layout/app-shell";
 import { useAuditHistory } from "@/app/modules/audit/hooks/use-audit-history";
 import { CategoriesList } from "@/app/modules/items/components/categories-list";
 import { CatalogSummaryCard } from "@/app/modules/items/components/catalog-summary-card";
-import { CatalogPagination } from "@/app/modules/items/components/catalog-pagination";
 import { CategoriesToolbar } from "@/app/modules/items/components/categories-toolbar";
 import { CategoryFormModal } from "@/app/modules/items/components/category-form-modal";
 import { useCategories } from "@/app/modules/items/hooks/use-categories";
 import { Button } from "@/app/modules/shared/components/button";
+import { ListPagination } from "@/app/modules/shared/components/list-pagination";
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
 import { ConfirmDialog } from "@/app/modules/shared/components/row-actions-menu";
 import { Toast } from "@/app/modules/shared/components/toast";
 
@@ -28,6 +29,9 @@ export function CategoriesPage() {
     hasFilters,
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     formMode,
     isFormOpen,
@@ -148,25 +152,31 @@ export function CategoriesPage() {
       <div className="space-y-6">
         <CatalogSummaryCard
           label={t("totalCategories")}
-          count={listStatus === "success" ? categories.length : null}
-          isLoading={listStatus === "loading" || listStatus === "idle"}
+          count={hasLoaded ? categories.length : null}
+          isLoading={!hasLoaded && (listStatus === "loading" || listStatus === "idle")}
         />
         <CategoriesToolbar filters={filters} onSearchChange={setSearch} onActiveChange={setIsActive} />
-        <CategoriesList
-          categories={pageCategories}
-          hasFilters={hasFilters}
-          status={listStatus}
-          error={listError}
-          onRetry={refresh}
-          onEdit={openEdit}
-          onDeactivate={openDeactivateConfirm}
-          onActivate={openActivateConfirm}
-          onDelete={openDeleteConfirm}
-          onHistory={(category) => history.openRecord(category.id, category.name)}
-        />
-        {listStatus === "success" ? (
-          <CatalogPagination page={page} totalPages={totalPages} onPageChange={setPage} />
-        ) : null}
+        <div>
+          {hasLoaded ? <ResultsUpdate isRefreshing={isRefreshing} error={listError} onRetry={refresh} /> : null}
+          <div className="space-y-6" aria-busy={isRefreshing}>
+            <CategoriesList
+              categories={pageCategories}
+              hasFilters={hasFilters}
+              status={hasLoaded ? "success" : listStatus}
+              actionsDisabled={actionsDisabled}
+              error={listError}
+              onRetry={refresh}
+              onEdit={openEdit}
+              onDeactivate={openDeactivateConfirm}
+              onActivate={openActivateConfirm}
+              onDelete={openDeleteConfirm}
+              onHistory={(category) => history.openRecord(category.id, category.name)}
+            />
+            {hasLoaded ? (
+              <ListPagination page={page} totalPages={totalPages} disabled={actionsDisabled} onPageChange={setPage} />
+            ) : null}
+          </div>
+        </div>
       </div>
     </AppShell>
   );

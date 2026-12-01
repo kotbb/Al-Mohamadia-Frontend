@@ -32,6 +32,9 @@ export interface UseCategoriesResult {
   hasFilters: boolean;
   listStatus: ListStatus;
   listError: string | null;
+  hasLoaded: boolean;
+  isRefreshing: boolean;
+  actionsDisabled: boolean;
   refresh: () => void;
   formMode: "create" | "edit";
   isFormOpen: boolean;

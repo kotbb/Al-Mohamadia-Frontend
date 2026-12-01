@@ -1,6 +1,5 @@
 import type { PaymentMethod, PaymentPeriod } from "@/app/modules/payments/types/payments.types";
 
-export type ListStatus = "idle" | "loading" | "success" | "error";
 
 export type PaymentStatusFilterOption = "all" | "active" | "reversed";
 

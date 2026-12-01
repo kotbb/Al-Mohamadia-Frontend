@@ -190,6 +190,7 @@
     "backHome": "العودة للرئيسية"
   },
   "shared": {
+    "updating": "جارٍ تحديث النتائج…",
     "collapseAll": "إغلاق الكل",
     "expandAll": "فتح الكل",
     "pagination": "التنقل بين الصفحات",

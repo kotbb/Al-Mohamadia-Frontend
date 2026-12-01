@@ -126,6 +126,17 @@ export function InvoicesList({
               });
             }
 
+            const invoiceLabel = (
+              <>
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors duration-150 group-hover/record:bg-primary group-hover/record:text-primary-foreground">
+                  <InvoiceDocIcon className="h-4 w-4" />
+                </div>
+                <span className="font-semibold whitespace-nowrap text-text-primary transition-colors group-hover/record:text-primary group-hover/record:underline">
+                  {invoice.invoiceNumber}
+                </span>
+              </>
+            );
+
             return (
               <NavigableTableRow
                 key={invoice.id}
@@ -134,37 +145,26 @@ export function InvoicesList({
                 className="border-b border-border last:border-b-0 transition-colors hover:bg-surface-muted/50"
               >
                 <td className="px-4 py-3 whitespace-nowrap">
-                  <Link
-                    href={`/invoices/${invoice.id}`}
-                    aria-disabled={actionsDisabled}
-                    tabIndex={actionsDisabled ? -1 : undefined}
-                    onClick={(event) => {
-                      if (actionsDisabled) event.preventDefault();
-                    }}
-                    className="ds-focus-ring group inline-flex items-center gap-3 rounded-xl transition-colors aria-disabled:cursor-wait aria-disabled:opacity-50"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors duration-150 group-hover/record:bg-primary group-hover/record:text-primary-foreground">
-                      <InvoiceDocIcon className="h-4 w-4" />
-                    </div>
-                    <span className="font-semibold whitespace-nowrap text-text-primary transition-colors group-hover/record:text-primary group-hover/record:underline">
-                      {invoice.invoiceNumber}
-                    </span>
-                  </Link>
+                  {actionsDisabled ? (
+                    <div className="inline-flex items-center gap-3">{invoiceLabel}</div>
+                  ) : (
+                    <Link
+                      href={`/invoices/${invoice.id}`}
+                      className="ds-focus-ring group inline-flex items-center gap-3 rounded-xl transition-colors"
+                    >
+                      {invoiceLabel}
+                    </Link>
+                  )}
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap text-text-secondary">
                   {formatInvoiceDate(invoice.createdAt, locale)}
                 </td>
                 {showCustomer ? (
                   <td className="px-4 py-3 whitespace-nowrap font-medium text-text-primary">
-                    {invoice.type === "customer_sale" && invoice.customerId && invoice.customerName ? (
+                    {!actionsDisabled && invoice.type === "customer_sale" && invoice.customerId && invoice.customerName ? (
                       <Link
                         href={`/customers/${invoice.customerId}`}
-                        aria-disabled={actionsDisabled}
-                        tabIndex={actionsDisabled ? -1 : undefined}
-                        onClick={(event) => {
-                          if (actionsDisabled) event.preventDefault();
-                        }}
-                        className="ds-focus-ring rounded text-primary underline-offset-2 hover:underline aria-disabled:cursor-wait aria-disabled:opacity-50"
+                        className="ds-focus-ring rounded text-primary underline-offset-2 hover:underline"
                       >
                         {customerLabel}
                       </Link>
@@ -191,10 +191,7 @@ export function InvoicesList({
                     <RowActionsMenu
                       label={t("colActions")}
                       disabled={actionsDisabled}
-                      items={actions.map((action) => ({
-                        ...action,
-                        disabled: actionsDisabled || action.disabled,
-                      }))}
+                      items={actions}
                     />
                   </div>
                 </td>

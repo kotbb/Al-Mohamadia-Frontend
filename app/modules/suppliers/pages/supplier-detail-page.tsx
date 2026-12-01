@@ -1,5 +1,7 @@
 "use client";
 
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
+
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -244,23 +246,35 @@ export function SupplierDetailPage({ supplierId }: SupplierDetailPageProps) {
               </Link>
             </div>
 
-            <PurchasesTable
-              purchases={supplierPurchases.purchases}
-              showSupplier={false}
-              status={supplierPurchases.listStatus}
-              error={supplierPurchases.listError}
-              onRetry={supplierPurchases.refresh}
-              onCancel={supplierPurchases.openCancelConfirm}
-              onHistory={(purchase) => purchaseHistory.openRecord(purchase.id, purchase.invoiceNumber)}
-            />
+            <div>
+              {supplierPurchases.hasLoaded ? (
+                <ResultsUpdate
+                  isRefreshing={supplierPurchases.isRefreshing}
+                  error={supplierPurchases.listError}
+                  onRetry={supplierPurchases.refresh}
+                />
+              ) : null}
+              <div aria-busy={supplierPurchases.isRefreshing}>
+                <PurchasesTable
+                  purchases={supplierPurchases.purchases}
+                  showSupplier={false}
+                  status={supplierPurchases.hasLoaded ? "success" : supplierPurchases.listStatus}
+                  actionsDisabled={supplierPurchases.actionsDisabled}
+                  error={supplierPurchases.listError}
+                  onRetry={supplierPurchases.refresh}
+                  onCancel={supplierPurchases.openCancelConfirm}
+                  onHistory={(purchase) => purchaseHistory.openRecord(purchase.id, purchase.invoiceNumber)}
+                />
+              </div>
+            </div>
 
-            {supplierPurchases.listStatus === "success" && supplierPurchases.totalPages > 1 ? (
+            {supplierPurchases.hasLoaded && supplierPurchases.totalPages > 1 ? (
               <div className="flex items-center justify-center gap-3 pt-2">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={supplierPurchases.page <= 1}
+                  disabled={supplierPurchases.actionsDisabled || supplierPurchases.page <= 1}
                   onClick={() => supplierPurchases.setPage(supplierPurchases.page - 1)}
                 >
                   {tShared("prevPage")}
@@ -272,7 +286,7 @@ export function SupplierDetailPage({ supplierId }: SupplierDetailPageProps) {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={supplierPurchases.page >= supplierPurchases.totalPages}
+                  disabled={supplierPurchases.actionsDisabled || supplierPurchases.page >= supplierPurchases.totalPages}
                   onClick={() => supplierPurchases.setPage(supplierPurchases.page + 1)}
                 >
                   {tShared("nextPage")}
@@ -286,21 +300,33 @@ export function SupplierDetailPage({ supplierId }: SupplierDetailPageProps) {
         <SurfaceCard padding="lg">
           <div className="flex flex-col gap-4">
             <h2 className="text-base font-semibold text-text-primary">{t("paymentHistoryTitle")}</h2>
-            <SupplierPaymentsTable
-              payments={supplierPayments.payments}
-              status={supplierPayments.status}
-              error={supplierPayments.error}
-              onRetry={supplierPayments.refresh}
-              onCancel={supplierPayments.openCancelConfirm}
-              onHistory={(payment, label) => supplierPaymentHistory.openRecord(payment.id, label)}
-            />
-            {supplierPayments.status === "success" && supplierPayments.totalPages > 1 ? (
+            <div>
+              {supplierPayments.hasLoaded ? (
+                <ResultsUpdate
+                  isRefreshing={supplierPayments.isRefreshing}
+                  error={supplierPayments.error}
+                  onRetry={supplierPayments.refresh}
+                />
+              ) : null}
+              <div aria-busy={supplierPayments.isRefreshing}>
+                <SupplierPaymentsTable
+                  payments={supplierPayments.payments}
+                  status={supplierPayments.hasLoaded ? "success" : supplierPayments.status}
+                  actionsDisabled={supplierPayments.actionsDisabled}
+                  error={supplierPayments.error}
+                  onRetry={supplierPayments.refresh}
+                  onCancel={supplierPayments.openCancelConfirm}
+                  onHistory={(payment, label) => supplierPaymentHistory.openRecord(payment.id, label)}
+                />
+              </div>
+            </div>
+            {supplierPayments.hasLoaded && supplierPayments.totalPages > 1 ? (
               <div className="flex items-center justify-center gap-3 pt-2">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={supplierPayments.page <= 1}
+                  disabled={supplierPayments.actionsDisabled || supplierPayments.page <= 1}
                   onClick={() => supplierPayments.setPage(supplierPayments.page - 1)}
                 >
                   {tShared("prevPage")}
@@ -312,7 +338,7 @@ export function SupplierDetailPage({ supplierId }: SupplierDetailPageProps) {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={supplierPayments.page >= supplierPayments.totalPages}
+                  disabled={supplierPayments.actionsDisabled || supplierPayments.page >= supplierPayments.totalPages}
                   onClick={() => supplierPayments.setPage(supplierPayments.page + 1)}
                 >
                   {tShared("nextPage")}

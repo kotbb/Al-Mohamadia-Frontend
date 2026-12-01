@@ -17,6 +17,7 @@ interface PaymentsTableProps {
   payments: PaymentListItem[];
   showCustomer?: boolean;
   status: "idle" | "loading" | "success" | "error";
+  actionsDisabled?: boolean;
   error: string | null;
   onRetry: () => void;
   onCancel: (payment: Payment) => void;
@@ -27,6 +28,7 @@ export function PaymentsTable({
   payments,
   showCustomer = false,
   status,
+  actionsDisabled = false,
   error,
   onRetry,
   onCancel,
@@ -95,7 +97,7 @@ export function PaymentsTable({
                 </td>
                 {showCustomer ? (
                   <td className="min-w-40 whitespace-nowrap px-3 py-3 text-text-primary">
-                    {payment.customerId && payment.customerName !== null ? (
+                    {!actionsDisabled && payment.customerId && payment.customerName !== null ? (
                       <Link
                         href={`/customers/${payment.customerId}?from=/payments`}
                         className="ds-focus-ring rounded font-medium text-text-primary hover:underline"
@@ -134,7 +136,7 @@ export function PaymentsTable({
                 <td className="px-3 py-3 text-center">
                   {actions.length > 0 ? (
                     <div className="flex items-center justify-center">
-                      <RowActionsMenu label={t("colActions")} items={actions} />
+                      <RowActionsMenu label={t("colActions")} items={actions} disabled={actionsDisabled} />
                     </div>
                   ) : (
                     <span className="text-text-muted">-</span>

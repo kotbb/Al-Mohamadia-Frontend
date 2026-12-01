@@ -14,6 +14,7 @@ import { historyRowAction, RowActionsMenu, type RowActionItem } from "@/app/modu
 interface SuppliersListProps {
   suppliers: Supplier[];
   status: "idle" | "loading" | "success" | "error";
+  actionsDisabled?: boolean;
   error: string | null;
   onRetry: () => void;
   onEdit: (supplier: Supplier) => void;
@@ -50,6 +51,7 @@ function StatusIcon({ active }: { active: boolean }) {
 export function SuppliersList({
   suppliers,
   status,
+  actionsDisabled = false,
   error,
   onRetry,
   onEdit,
@@ -119,24 +121,34 @@ export function SuppliersList({
               },
             ];
 
+            const recordLabel = (
+              <>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary transition-colors duration-150 group-hover/record:bg-primary group-hover/record:text-primary-foreground">
+                  {supplier.name.trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="font-semibold text-text-primary transition-colors group-hover/record:text-primary group-hover/record:underline">
+                  {supplier.name}
+                </span>
+              </>
+            );
             return (
               <NavigableTableRow
                 key={supplier.id}
                 href={`/suppliers/${supplier.id}`}
+                disabled={actionsDisabled}
                 className="border-b border-border last:border-b-0 transition-colors hover:bg-surface-muted/50"
               >
                 <td className="px-4 py-3">
-                  <Link
-                    href={`/suppliers/${supplier.id}`}
-                    className="ds-focus-ring group inline-flex items-center gap-3 rounded-xl transition-colors"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary transition-colors duration-150 group-hover/record:bg-primary group-hover/record:text-primary-foreground">
-                      {supplier.name.trim().charAt(0).toUpperCase()}
-                    </div>
-                    <span className="font-semibold text-text-primary transition-colors group-hover/record:text-primary group-hover/record:underline">
-                      {supplier.name}
-                    </span>
-                  </Link>
+                  {actionsDisabled ? (
+                    <span className="inline-flex items-center gap-3">{recordLabel}</span>
+                  ) : (
+                    <Link
+                      href={`/suppliers/${supplier.id}`}
+                      className="ds-focus-ring group inline-flex items-center gap-3 rounded-xl transition-colors"
+                    >
+                      {recordLabel}
+                    </Link>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-text-secondary">{supplier.phone ?? "-"}</td>
                 <td className="px-4 py-3 whitespace-nowrap">
@@ -164,7 +176,7 @@ export function SuppliersList({
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-center gap-2">
-                    <RowActionsMenu label={t("colActions")} items={actions} />
+                    <RowActionsMenu label={t("colActions")} items={actions} disabled={actionsDisabled} />
                   </div>
                 </td>
               </NavigableTableRow>

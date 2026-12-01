@@ -1,6 +1,5 @@
 import type { PurchaseInvoiceStatus } from "@/app/modules/purchases/types/purchases.types";
 
-export type ListStatus = "idle" | "loading" | "success" | "error";
 
 export type PurchaseStatusFilterOption = "all" | PurchaseInvoiceStatus;
 

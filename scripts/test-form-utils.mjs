@@ -1352,12 +1352,7 @@ test("item forms create and edit all pricing modes without codes or an extra cat
 });
 
 test("items KPI counts the complete non-deleted catalog independently of filters and refreshes after changes", async () => {
-  const states = [],
-    effects = [],
-    pending = [];
-  const cachedBefore = new Set(cache.keys());
-  let cursor = 0;
-  const file = resolve(root, "app/modules/items/hooks/use-items-page.ts");
+  const harness = loadingHookHarness();
   const category = { id: "wood", name: "Wood", isDeleted: false };
   let catalog = [
     {
@@ -1373,42 +1368,19 @@ test("items KPI counts the complete non-deleted catalog independently of filters
     { id: "service", name: "Service", category, isActive: true, isDeleted: false, pricingMode: "free_amount" },
     { id: "deleted", name: "Deleted", category, isActive: true, isDeleted: true },
   ];
-  overrides.set("react", {
-    useState(initial) {
-      const index = cursor++;
-      if (!(index in states)) states[index] = typeof initial === "function" ? initial() : initial;
-      return [
-        states[index],
-        (value) => {
-          states[index] = typeof value === "function" ? value(states[index]) : value;
-        },
-      ];
-    },
-    useMemo: (fn) => fn(),
-    useCallback: (fn) => fn,
-    useEffect(fn, deps) {
-      const index = cursor++;
-      if (!effects[index] || deps.some((value, i) => effects[index][i] !== value)) {
-        effects[index] = deps;
-        pending.push(fn);
-      }
-    },
+  const describeError = (error) => error.message;
+  const restore = loadingTestEnvironment({
+    react: harness.react,
+    "@/lib/api/use-api-error-message": { useApiErrorMessage: () => describeError },
+    "@/app/modules/items/services/items.service": { listItems: async () => catalog },
+    "@/app/modules/items/services/categories.service": { listCategories: async () => [category] },
   });
-  overrides.set("@/lib/api/use-api-error-message", { useApiErrorMessage: () => (error) => error.message });
-  overrides.set("@/app/modules/items/services/items.service", { listItems: async () => catalog });
-  overrides.set("@/app/modules/items/services/categories.service", { listCategories: async () => [category] });
-  cache.delete(file);
   const restoreUrl = installUrlWindow();
   try {
     const { useItemsPage: runItemsHook } = load("@/app/modules/items/hooks/use-items-page");
-    const render = () => {
-      cursor = 0;
-      return runItemsHook();
-    };
+    const render = () => harness.render(runItemsHook);
     const settle = async () => {
-      for (const fn of pending.splice(0)) fn();
-      await Promise.resolve();
-      await Promise.resolve();
+      await new Promise(setImmediate);
       return render();
     };
     let state = render();
@@ -1434,8 +1406,12 @@ test("items KPI counts the complete non-deleted catalog independently of filters
     catalog = catalog.filter((item) => item.id !== "inactive");
     state.refresh();
     state = render();
+    assert.equal(state.isRefreshing, true);
+    assert.equal(state.actionsDisabled, true);
+    assert.equal(state.totalItems, 3);
     state = await settle();
     assert.equal(state.totalItems, 2);
+    assert.equal(state.actionsDisabled, false);
     catalog = [];
     state.refresh();
     state = render();
@@ -1443,25 +1419,15 @@ test("items KPI counts the complete non-deleted catalog independently of filters
     assert.equal(state.status, "success");
     assert.equal(state.totalItems, 0);
   } finally {
+    harness.cleanup();
     restoreUrl();
-    for (const key of [
-      "react",
-      "@/lib/api/use-api-error-message",
-      "@/app/modules/items/services/items.service",
-      "@/app/modules/items/services/categories.service",
-    ])
-      overrides.delete(key);
-    cache.delete(file);
-    for (const key of cache.keys()) if (!cachedBefore.has(key)) cache.delete(key);
+    restore();
   }
 });
 
 test("catalog pagination keeps complete item groups, resets filters and preserves the page on refresh, and paginates categories without changing totals", async () => {
   const cachedBefore = new Set(cache.keys());
-  const states = [],
-    effects = [],
-    pending = [];
-  let cursor = 0;
+  const describeError = (error) => error.message;
   const categories = Array.from({ length: 12 }, (_, index) => ({
     id: `cat-${index}`,
     name: index === 0 ? "Zulu oldest" : `Category ${String(index).padStart(2, "0")}`,
@@ -1479,50 +1445,28 @@ test("catalog pagination keeps complete item groups, resets filters and preserve
       isDeleted: false,
     })),
   );
-  overrides.set("react", {
-    useState(initial) {
-      const index = cursor++;
-      if (!(index in states)) states[index] = typeof initial === "function" ? initial() : initial;
-      return [
-        states[index],
-        (value) => {
-          states[index] = typeof value === "function" ? value(states[index]) : value;
-        },
-      ];
-    },
-    useMemo: (fn) => fn(),
-    useCallback: (fn) => fn,
-    useEffect(fn, deps) {
-      const index = cursor++;
-      if (!effects[index] || deps.some((value, i) => effects[index][i] !== value)) {
-        effects[index] = deps;
-        pending.push(fn);
-      }
-    },
-  });
-  overrides.set("@/lib/api/use-api-error-message", { useApiErrorMessage: () => (error) => error.message });
+  overrides.set("@/lib/api/use-api-error-message", { useApiErrorMessage: () => describeError });
   overrides.set("@/app/modules/items/services/categories.service", { listCategories: async () => catalogCategories });
   overrides.set("@/app/modules/items/services/items.service", { listItems: async () => items });
-  const restoreUrl = installUrlWindow();
+  let harness;
+  let restoreUrl = () => {};
   try {
     for (const kind of ["items-page", "categories"]) {
+      harness?.cleanup();
+      restoreUrl();
+      harness = loadingHookHarness();
+      overrides.set("react", harness.react);
+      restoreUrl = installUrlWindow();
       window.history.replaceState({}, "", "/ar/items");
-      states.length = 0;
-      effects.length = 0;
-      pending.length = 0;
       const file = resolve(root, `app/modules/items/hooks/use-${kind}.ts`);
       cache.delete(file);
+      cache.delete(resolve(root, "app/modules/shared/hooks/use-list-result.ts"));
       const hook = load(`@/app/modules/items/hooks/use-${kind}`)[
         kind === "items-page" ? "useItemsPage" : "useCategories"
       ];
-      const render = () => {
-        cursor = 0;
-        return hook();
-      };
+      const render = () => harness.render(hook);
       const settle = async () => {
-        for (const effect of pending.splice(0)) effect();
-        await Promise.resolve();
-        await Promise.resolve();
+        await new Promise(setImmediate);
         return render();
       };
       let state = render();
@@ -1623,6 +1567,7 @@ test("catalog pagination keeps complete item groups, resets filters and preserve
       assert.equal(state.page, kind === "items-page" ? 3 : 1);
     }
   } finally {
+    harness?.cleanup();
     restoreUrl();
     for (const key of [
       "react",
@@ -1681,11 +1626,11 @@ test("catalog pagination controls show localized counters and disable page bound
     useTranslations: () => (key, values) => (key === "pageOf" ? `Page ${values.page} of ${values.totalPages}` : key),
   });
   try {
-    const { CatalogPagination } = load("@/app/modules/items/components/catalog-pagination");
+    const { ListPagination } = load("@/app/modules/shared/components/list-pagination");
     const changes = [];
     const props = { page: 1, totalPages: 3, onPageChange: (page) => changes.push(page) };
-    assert.equal(CatalogPagination({ ...props, totalPages: 1 }), null);
-    let tree = CatalogPagination(props);
+    assert.equal(ListPagination({ ...props, totalPages: 1 }), null);
+    let tree = ListPagination(props);
     assert.equal(tree.type, "nav");
     assert.equal(tree.props["aria-label"], "pagination");
     let [previous, counter, next] = tree.props.children;
@@ -1694,7 +1639,7 @@ test("catalog pagination controls show localized counters and disable page bound
     assert.equal(counter.props.children, "Page 1 of 3");
     next.props.onClick();
     assert.deepEqual(changes, [2]);
-    tree = CatalogPagination({ ...props, page: 3 });
+    tree = ListPagination({ ...props, page: 3 });
     [previous, counter, next] = tree.props.children;
     assert.equal(previous.props.disabled, false);
     assert.equal(next.props.disabled, true);
@@ -1955,15 +1900,12 @@ test("inventory service serializes category pagination without changing legacy r
 });
 
 test("inventory hook requests five complete categories and resets all filters to page one", async () => {
-  const states = [],
-    dependencies = [],
-    pending = [],
-    requests = [],
-    timers = new Map();
-  const cleanups = new Map();
-  let cursor = 0,
-    timerId = 0,
-    deferredResponse;
+  const harness = loadingHookHarness();
+  const requests = [];
+  const timers = new Map();
+  let timerId = 0;
+  let deferredResponse;
+  let latestSignal;
   let responseMeta = { page: 1, limit: 5, total: 11, totalItems: 200, paginationMode: "categories", totalPages: 4 };
   const file = resolve(root, "app/modules/inventory/hooks/use-inventory.ts");
   const servicePath = "@/app/modules/inventory/services/inventory.service";
@@ -1978,55 +1920,35 @@ test("inventory hook requests five complete categories and resets all filters to
       timers.delete(id);
     },
   };
-  overrides.set("react", {
-    useState(initial) {
-      const index = cursor++;
-      if (!(index in states)) states[index] = typeof initial === "function" ? initial() : initial;
-      return [
-        states[index],
-        (value) => {
-          states[index] = typeof value === "function" ? value(states[index]) : value;
-        },
-      ];
-    },
-    useCallback: (fn) => fn,
-    useEffect(fn, deps) {
-      const index = cursor++;
-      if (!dependencies[index] || deps.some((value, i) => dependencies[index][i] !== value)) {
-        dependencies[index] = deps;
-        pending.push(() => {
-          cleanups.get(index)?.();
-          cleanups.set(index, fn());
-        });
-      }
-    },
-  });
-  overrides.set("@/lib/api/use-api-error-message", { useApiErrorMessage: () => (error) => error.message });
+  overrides.set("react", harness.react);
+  const describeError = (error) => error.message;
+  overrides.set("@/lib/api/use-api-error-message", { useApiErrorMessage: () => describeError });
   overrides.set(servicePath, {
-    getStockList: async (filters) => {
+    getStockList: async (filters, signal) => {
       requests.push(filters);
+      latestSignal = signal;
       if (deferredResponse) {
         const response = deferredResponse;
         deferredResponse = undefined;
         return response;
       }
-      return { items: [{ id: "entire-category" }], meta: responseMeta, summary: { totalItems: 200 } };
+      return {
+        items: responseMeta.total === 0 ? [] : [{ id: "entire-category" }],
+        meta: responseMeta,
+        summary: { totalItems: responseMeta.totalItems },
+      };
     },
     getInventoryValuation: async () => ({ totalItemsCount: 200 }),
   });
   overrides.set(categoriesPath, { listCategories: async () => [] });
   cache.delete(file);
+  cache.delete(resolve(root, "app/modules/shared/hooks/use-list-result.ts"));
   const restoreUrl = installUrlWindow();
   try {
     const { useInventory: runInventoryHook } = load("@/app/modules/inventory/hooks/use-inventory");
-    const render = () => {
-      cursor = 0;
-      return runInventoryHook();
-    };
+    const render = () => harness.render(runInventoryHook);
     const settle = async () => {
-      for (const effect of pending.splice(0)) effect();
-      await Promise.resolve();
-      await Promise.resolve();
+      await new Promise(setImmediate);
       return render();
     };
     let state = render();
@@ -2042,8 +1964,11 @@ test("inventory hook requests five complete categories and resets all filters to
     assert.equal(state.items[0].id, "entire-category");
     state.setPage(2);
     state = render();
+    assert.equal(state.page, 1);
+    assert.equal(state.actionsDisabled, true);
     state = await settle();
     assert.equal(requests.at(-1).page, 2);
+    assert.equal(state.page, 2);
     state.setCategoryId("oak");
     state = render();
     state = await settle();
@@ -2077,14 +2002,17 @@ test("inventory hook requests five complete categories and resets all filters to
     state.setPage(6);
     state = render();
     state = await settle();
-    responseMeta = { ...responseMeta, total: 0, totalPages: 1 };
+    responseMeta = { ...responseMeta, total: 0, totalItems: 0, totalPages: 1 };
     state.refresh();
     state = render();
     state = await settle();
     assert.equal(state.totalPages, 1);
     assert.equal(state.page, 1);
+    assert.deepEqual(state.items, []);
     state = await settle();
     assert.equal(requests.at(-1).page, 1);
+    assert.equal(state.actionsDisabled, false);
+    responseMeta = { ...responseMeta, total: 11, totalItems: 200, totalPages: 4 };
     let releaseOldResponse;
     deferredResponse = new Promise((resolveResponse) => {
       releaseOldResponse = resolveResponse;
@@ -2092,9 +2020,11 @@ test("inventory hook requests five complete categories and resets all filters to
     state.setCategoryId("stale");
     state = render();
     state = await settle();
+    const staleSignal = latestSignal;
     state.setCategoryId("current");
     state = render();
     state = await settle();
+    assert.equal(staleSignal.aborted, true);
     releaseOldResponse({
       items: [{ id: "stale-item" }],
       meta: { ...responseMeta, total: 99 },
@@ -2104,17 +2034,41 @@ test("inventory hook requests five complete categories and resets all filters to
     await Promise.resolve();
     await Promise.resolve();
     state = render();
-    assert.equal(state.meta.total, 0);
+    assert.equal(state.meta.total, 11);
     assert.equal(state.summary.totalItems, 200);
     assert.equal(state.items[0].id, "entire-category");
+    let rejectUpdate;
+    deferredResponse = new Promise((_, reject) => {
+      rejectUpdate = reject;
+    });
+    state.setCategoryId("unavailable");
+    state = render();
+    assert.equal(state.isRefreshing, true);
+    assert.equal(state.actionsDisabled, true);
+    assert.equal(state.items[0].id, "entire-category");
+    assert.equal(state.totalPages, 4);
+    state = await settle();
+    rejectUpdate(new Error("Stock update failed"));
+    state = await settle();
+    assert.equal(state.isRefreshing, false);
+    assert.equal(state.actionsDisabled, true);
+    assert.equal(state.listError, "Stock update failed");
+    assert.equal(state.items[0].id, "entire-category");
+    state.retryStock();
+    state = render();
+    state = await settle();
+    assert.equal(requests.at(-1).categoryId, "unavailable");
+    assert.equal(state.actionsDisabled, false);
+    assert.equal(state.listError, null);
   } finally {
     restoreUrl();
-    for (const cleanup of cleanups.values()) cleanup?.();
+    harness.cleanup();
     if (oldWindow === undefined) delete globalThis.window;
     else globalThis.window = oldWindow;
     for (const key of ["react", "next-intl", "@/lib/api/use-api-error-message", servicePath, categoriesPath])
       overrides.delete(key);
     cache.delete(file);
+    cache.delete(resolve(root, "app/modules/shared/hooks/use-list-result.ts"));
   }
 });
 
@@ -2123,6 +2077,7 @@ test("inventory stock table renders category counts and pages using both real lo
   const { renderToStaticMarkup } = nativeRequire("react-dom/server");
   const { createTranslator } = nativeRequire("next-intl");
   const file = resolve(root, "app/modules/inventory/components/stock-table.tsx");
+  const paginationFile = resolve(root, "app/modules/shared/components/list-pagination.tsx");
   for (const locale of ["en", "ar"]) {
     const messages = JSON.parse(readFileSync(resolve(root, `messages/${locale}.json`), "utf8"));
     const translate = (namespace) =>
@@ -2136,6 +2091,7 @@ test("inventory stock table renders category counts and pages using both real lo
       });
     overrides.set("next-intl", { useLocale: () => locale, useTranslations: translate });
     cache.delete(file);
+    cache.delete(paginationFile);
     try {
       const { StockTable } = load("@/app/modules/inventory/components/stock-table");
       const items = ["Zebra", "Alpha"].map((name) => ({
@@ -2153,6 +2109,7 @@ test("inventory stock table renders category counts and pages using both real lo
         React.createElement(StockTable, {
           items,
           isLoading: false,
+          actionsDisabled: true,
           page: 2,
           totalPages: 3,
           totalCategories: 11,
@@ -2164,6 +2121,15 @@ test("inventory stock table renders category counts and pages using both real lo
       );
       assert.ok(html.includes(translate("inventory")("categoryCount", { count: 2, total: 11 })));
       assert.ok(html.includes(translate("inventory")("categoryPageOf", { page: 2, totalPages: 3 })));
+      const footer = html.match(/<nav\b[^>]*class="[^"]*justify-center gap-3[^"]*"[^>]*>.*?<\/nav>/)?.[0];
+      assert.ok(footer, "stock page controls use the centered catalog navigation");
+      assert.ok(footer.includes(`aria-label="${translate("shared")("pagination")}"`));
+      assert.equal((footer.match(/\sdisabled=""/g) ?? []).length, 2, "stale pagination controls are disabled");
+      assert.equal(
+        (html.match(/<button[^>]*disabled=""[^>]*aria-haspopup="menu"/g) ?? []).length,
+        items.length,
+        "stale stock row actions are disabled",
+      );
       assert.ok(html.indexOf("Zebra") < html.indexOf("Alpha"));
       assert.doesNotMatch(html, /\{(?:count|total|page|totalPages)\}|inventory\.category/);
       const edgeItems = [
@@ -2191,6 +2157,7 @@ test("inventory stock table renders category counts and pages using both real lo
     } finally {
       overrides.delete("next-intl");
       cache.delete(file);
+      cache.delete(paginationFile);
     }
   }
 });
@@ -2756,65 +2723,29 @@ test("customer picker searches and selects in one field with keyboard navigation
 });
 
 test("invoice lists receive names in one request and preserve refresh, abort and error behavior", async () => {
-  const cachedBefore = new Set(cache.keys());
-  const states = [],
-    dependencies = [],
-    pending = [],
-    requests = [],
-    customerRequests = [];
-  const cleanups = new Map();
-  let cursor = 0;
-  const previousWindow = globalThis.window;
+  const harness = loadingHookHarness();
+  const requests = [];
+  const customerRequests = [];
   const describeError = (error) => error.message;
-  globalThis.window = { setTimeout: () => 1, clearTimeout() {} };
-  overrides.set("react", {
-    useState(initial) {
-      const index = cursor++;
-      if (!(index in states)) states[index] = typeof initial === "function" ? initial() : initial;
-      return [
-        states[index],
-        (value) => {
-          states[index] = typeof value === "function" ? value(states[index]) : value;
-        },
-      ];
+  const restoreEnvironment = loadingTestEnvironment({
+    react: harness.react,
+    "@/lib/api/use-api-error-message": { useApiErrorMessage: () => describeError },
+    "@/app/modules/customers/services/customers.service": {
+      getCustomer: async (id) => {
+        customerRequests.push(id);
+        return { name: "Unneeded name" };
+      },
     },
-    useCallback: (fn) => fn,
-    useEffect(fn, deps) {
-      const index = cursor++;
-      if (!dependencies[index] || deps.some((value, i) => dependencies[index][i] !== value)) {
-        dependencies[index] = deps;
-        pending.push({ index, fn });
-      }
+    "@/app/modules/invoices/services/invoices.service": {
+      listSalesInvoices: (filters, signal) =>
+        new Promise((resolve, reject) => requests.push({ filters, signal, resolve, reject })),
     },
   });
-  overrides.set("@/lib/api/use-api-error-message", { useApiErrorMessage: () => describeError });
-  overrides.set("@/app/modules/customers/services/customers.service", {
-    getCustomer: async (id) => {
-      customerRequests.push(id);
-      return { name: "Unneeded name" };
-    },
-  });
-  overrides.set("@/app/modules/invoices/services/invoices.service", {
-    listSalesInvoices: (filters, signal) =>
-      new Promise((resolve, reject) => requests.push({ filters, signal, resolve, reject })),
-  });
-  const file = resolve(root, "app/modules/invoices/hooks/use-invoices.ts");
-  cache.delete(file);
   const restoreUrl = installUrlWindow();
   try {
     const { useInvoices: runInvoices } = load("@/app/modules/invoices/hooks/use-invoices");
-    const render = () => {
-      cursor = 0;
-      return runInvoices();
-    };
-    const flush = () => {
-      for (const { index, fn } of pending.splice(0)) {
-        cleanups.get(index)?.();
-        cleanups.set(index, fn());
-      }
-    };
+    const render = () => harness.render(runInvoices);
     const settle = async () => {
-      flush();
       await Promise.resolve();
       await Promise.resolve();
       return render();
@@ -2825,7 +2756,6 @@ test("invoice lists receive names in one request and preserve refresh, abort and
       summary: { totalAmount: 900 },
     });
     let state = render();
-    flush();
     assert.equal(requests.length, 1);
     requests[0].resolve(response("First name", 1));
     state = await settle();
@@ -2839,7 +2769,7 @@ test("invoice lists receive names in one request and preserve refresh, abort and
     assert.equal(state.invoices[0].customerName, "First name");
     assert.equal(state.isRefreshing, true);
     assert.equal(state.actionsDisabled, true);
-    flush();
+    assert.equal(state.resolvedPage, 1);
     assert.equal(requests[1].filters.page, 2);
     requests[1].resolve(response("Second-page name", 2));
     state = await settle();
@@ -2847,10 +2777,8 @@ test("invoice lists receive names in one request and preserve refresh, abort and
     assert.equal(state.summaryTotalAmount, 900);
     state.setPage(3);
     state = render();
-    flush();
     state.setPage(1);
     state = render();
-    flush();
     assert.equal(requests[2].signal.aborted, true);
     requests[2].resolve(response("Stale name", 3));
     state = await settle();
@@ -2863,7 +2791,6 @@ test("invoice lists receive names in one request and preserve refresh, abort and
     assert.equal(state.actionsDisabled, true);
     state.refresh();
     state = render();
-    flush();
     requests[4].resolve(response("Renamed customer", 1));
     state = await settle();
     assert.equal(state.invoices[0].customerName, "Renamed customer");
@@ -2871,17 +2798,9 @@ test("invoice lists receive names in one request and preserve refresh, abort and
     assert.equal(requests.length, 5);
     assert.equal(customerRequests.length, 0);
   } finally {
+    harness.cleanup();
     restoreUrl();
-    for (const cleanup of cleanups.values()) cleanup?.();
-    globalThis.window = previousWindow;
-    for (const key of [
-      "react",
-      "@/lib/api/use-api-error-message",
-      "@/app/modules/customers/services/customers.service",
-      "@/app/modules/invoices/services/invoices.service",
-    ])
-      overrides.delete(key);
-    for (const key of cache.keys()) if (!cachedBefore.has(key)) cache.delete(key);
+    restoreEnvironment();
   }
 });
 
@@ -4253,6 +4172,7 @@ function installUrlWindow() {
     clearTimeout,
     addEventListener() {},
     removeEventListener() {},
+    dispatchEvent() {},
     ...previous,
     get location() {
       return address;
@@ -4273,9 +4193,10 @@ function installUrlWindow() {
 
 function loadingHookHarness() {
   const states = [],
-    effects = [],
-    pending = [];
+    effects = [];
   let cursor = 0;
+  let pending = null;
+  let rerender = false;
   const react = {
     useState(initial) {
       const i = cursor++;
@@ -4283,7 +4204,9 @@ function loadingHookHarness() {
       return [
         states[i],
         (value) => {
-          states[i] = typeof value === "function" ? value(states[i]) : value;
+          const next = typeof value === "function" ? value(states[i]) : value;
+          if (pending && !Object.is(states[i], next)) rerender = true;
+          states[i] = next;
         },
       ];
     },
@@ -4305,10 +4228,9 @@ function loadingHookHarness() {
       const i = cursor++;
       const before = effects[i];
       if (!before || deps.some((v, j) => before.deps[j] !== v)) {
-        before?.cleanup?.();
-        effects[i] = { deps };
         pending.push(() => {
-          effects[i].cleanup = fn();
+          before?.cleanup?.();
+          effects[i] = { deps, cleanup: fn() };
         });
       }
     },
@@ -4316,9 +4238,16 @@ function loadingHookHarness() {
   return {
     react,
     render(fn) {
-      cursor = 0;
-      const value = fn();
-      while (pending.length) pending.shift()();
+      let value;
+      do {
+        cursor = 0;
+        pending = [];
+        rerender = false;
+        value = fn();
+      } while (rerender);
+      const committedEffects = pending;
+      pending = null;
+      for (const commit of committedEffects) commit();
       return value;
     },
     cleanup() {
@@ -4443,6 +4372,76 @@ test("enriched details load once, retain cancellation metadata and ignore late n
   }
 });
 
+test("account payment histories retain settled rows and their page through refresh, error and retry", async () => {
+  for (const [feature, hookFile, hookName, listName, idKey] of [
+    ["payments", "customer-payments", "useCustomerPayments", "listPayments", "customerId"],
+    ["supplier-payments", "supplier-account-payments", "useSupplierAccountPayments", "listSupplierPayments", "supplierId"],
+  ]) {
+    const h = loadingHookHarness();
+    const requests = [];
+    const describeError = (error) => error.message;
+    const restoreWindow = installUrlWindow();
+    window.history.replaceState({}, "", "/ar/accounts/test?invoicePage=3&purchasePage=4");
+    const restore = loadingTestEnvironment({
+      react: h.react,
+      "@/lib/api/use-api-error-message": { useApiErrorMessage: () => describeError },
+      [`@/app/modules/${feature}/services/${feature}.service`]: {
+        [listName]: (filters, signal) => new Promise((resolve, reject) => requests.push({ filters, signal, resolve, reject })),
+      },
+    });
+    try {
+      const useAccountPayments = load(`@/app/modules/${feature}/hooks/use-${hookFile}`)[hookName];
+      let accountId = "first";
+      const render = () => h.render(() => useAccountPayments(accountId));
+      const response = (id, page) => ({ items: id ? [{ id }] : [], meta: { page, total: id ? 30 : 0 } });
+      const settle = async () => {
+        await new Promise(setImmediate);
+        return render();
+      };
+      assert.equal(render().status, "loading");
+      requests[0].resolve(response("original", 1));
+      let state = await settle();
+      state.setPage(2);
+      state = render();
+      assert.deepEqual(state.payments, [{ id: "original" }]);
+      assert.equal(state.page, 1);
+      assert.equal(state.totalPages, 3);
+      assert.equal(state.isRefreshing, true);
+      assert.equal(state.actionsDisabled, true);
+      const params = new URLSearchParams(window.location.search);
+      assert.equal(params.get("paymentPage"), "2");
+      assert.equal(params.get("invoicePage"), "3");
+      assert.equal(params.get("purchasePage"), "4");
+      state.setPage(3);
+      render();
+      assert.equal(requests[1].signal.aborted, true);
+      requests[1].resolve(response("superseded", 2));
+      requests[2].reject(new Error("Unavailable"));
+      state = await settle();
+      assert.deepEqual(state.payments, [{ id: "original" }]);
+      assert.equal(state.error, "Unavailable");
+      assert.equal(state.isRefreshing, false);
+      assert.equal(state.actionsDisabled, true);
+      state.refresh();
+      render();
+      assert.equal(requests[3].filters.page, 3);
+      requests[3].resolve(response(null, 3));
+      state = await settle();
+      assert.deepEqual(state.payments, []);
+      assert.equal(state.totalPages, 1);
+      assert.equal(state.actionsDisabled, false);
+      accountId = "second";
+      state = render();
+      assert.equal(state.status, "loading");
+      assert.equal(requests[4].filters[idKey], "second");
+    } finally {
+      h.cleanup();
+      restore();
+      restoreWindow();
+    }
+  }
+});
+
 test("list tables render enriched names and deleted accounts as plain dashes", () => {
   const React = nativeRequire("react");
   const { renderToStaticMarkup } = nativeRequire("react-dom/server");
@@ -4452,7 +4451,10 @@ test("list tables render enriched names and deleted accounts as plain dashes", (
     "@/app/modules/shared/components/navigable-table-row": {
       NavigableTableRow: ({ children }) => React.createElement("tr", null, children),
     },
-    "@/app/modules/shared/components/row-actions-menu": { historyRowAction: () => ({}), RowActionsMenu: () => null },
+    "@/app/modules/shared/components/row-actions-menu": {
+      historyRowAction: () => ({}),
+      RowActionsMenu: ({ disabled }) => React.createElement("button", { disabled }, "Actions"),
+    },
   });
   try {
     for (const [feature, component, rows, party] of [
@@ -4486,6 +4488,16 @@ test("list tables render enriched names and deleted accounts as plain dashes", (
       );
       assert.match(valid, /href="\/(customers|suppliers)\/valid/);
       assert.match(valid, /Named account/);
+      const stale = renderToStaticMarkup(
+        React.createElement(Table, {
+          ...props,
+          actionsDisabled: true,
+          [rows]: [{ ...row, [`${party}Id`]: "valid", [`${party}Name`]: "Named account" }],
+        }),
+      );
+      assert.doesNotMatch(stale, /href="\/(customers|suppliers|purchases)\//);
+      assert.match(stale, /Named account/);
+      assert.match(stale, /<button disabled="">Actions<\/button>/);
       const hidden = renderToStaticMarkup(
         React.createElement(Table, { ...props, showCustomer: false, showSupplier: false }),
       );
@@ -4609,6 +4621,7 @@ test("edit detail seeds inactive originals before or after the active catalog wi
 
 test("list hooks use row names and server counts with one primary request per load", async () => {
   const previousWindow = globalThis.window;
+  const describeError = (error) => error.message;
   globalThis.window = { setTimeout: () => 1, clearTimeout() {} };
   try {
     for (const [feature, hookName] of [
@@ -4630,7 +4643,7 @@ test("list hooks use row names and server counts with one primary request per lo
       const restore = loadingTestEnvironment({
         react: h.react,
         "next-intl": { useTranslations: () => (key) => key },
-        "@/lib/api/use-api-error-message": { useApiErrorMessage: () => (e) => e.message },
+        "@/lib/api/use-api-error-message": { useApiErrorMessage: () => describeError },
         "@/app/modules/payments/services/payments.service": { listPayments: list },
         "@/app/modules/supplier-payments/services/supplier-payments.service": { listSupplierPayments: list },
         "@/app/modules/purchases/services/purchases.service": { listPurchases: list },

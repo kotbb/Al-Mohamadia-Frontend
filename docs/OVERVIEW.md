@@ -463,9 +463,16 @@ display from the saved volume and rate. Stored rates and totals are authoritativ
   `purchasePage`, and `paymentPage` keys. Audit filters are namespaced. Keep
   unrelated query parameters and hashes. With Next's native history adapter,
   notify the framework when replacing filters, then reattach app history metadata.
+- Filter, search, and page changes on the same screen leave the viewport in
+  place. While results update, show the last successful results and totals
+  with an inline status and pause row actions and pagination. A failed update
+  offers Retry alongside the retained results. Shorter results can reduce the
+  available scroll range when they arrive.
 - Per-user, versioned tab storage supplements URLs with AppShell scroll,
   completed-entry mappings and descriptors for supported ledger, audit and share
-  dialogs. The URL takes precedence. Store descriptors only, with an in-memory
+  dialogs. Save the current offset under the latest browsing URL on departure
+  or reload. Restore it on route entry, including Back and Forward. The URL
+  takes precedence. Store descriptors only, with an in-memory
   fallback when storage is unavailable. Reconcile unsupported layers on reload.
 - Forms compare against hydrated defaults. Reverting changes clears dirty state.
   Keep editing preserves input, Discard leaves once, and an in-flight save

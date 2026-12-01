@@ -32,6 +32,8 @@ export function useUrlState<T>(
         // Reattach app/third-party metadata after Next has copied its own state.
         // Both calls replace the same entry; neither adds a Back step.
         window.history.replaceState({ ...previousState, ...window.history.state }, "", nextHref);
+        // Keep the departing history entry current even if Back precedes React's commit.
+        window.dispatchEvent(new Event("app:url-state-replaced"));
       }
     },
     [key, defaults, choices],

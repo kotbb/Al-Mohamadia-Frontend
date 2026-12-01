@@ -26,6 +26,7 @@ export function PersonalLedgerContactsModal({
   const { openLayer, back } = useAppNavigation();
   const t = useTranslations("personalLedger");
   const state = usePersonalLedgerContacts(onChanged, open && active);
+  const actionsDisabled = state.saving || state.resource.actionsDisabled;
   const stateRef = useRef(state);
   useEffect(() => {
     stateRef.current = state;
@@ -69,8 +70,8 @@ export function PersonalLedgerContactsModal({
                   <div className="min-w-0">
                     <button
                       type="button"
-                      className="ds-focus-ring rounded text-start font-medium text-text-primary hover:underline"
-                      disabled={state.saving}
+                      className="ds-focus-ring rounded text-start font-medium text-text-primary enabled:hover:underline"
+                      disabled={actionsDisabled}
                       onClick={() => onContact(person.id)}
                     >
                       {person.name}
@@ -83,7 +84,7 @@ export function PersonalLedgerContactsModal({
                   <RowActionsMenu
                     label={t("actions")}
                     size="default"
-                    disabled={state.saving}
+                    disabled={actionsDisabled}
                     items={[
                       { id: "view", label: t("view"), onSelect: () => onContact(person.id) },
                       { id: "rename", label: t("rename"), onSelect: () => state.edit(person) },
@@ -96,7 +97,11 @@ export function PersonalLedgerContactsModal({
             <EmptyState title={t("noPeople")} />
           )}
           {state.resource.data ? (
-            <PersonalLedgerPagination meta={state.resource.data.meta} onChange={state.setPage} />
+            <PersonalLedgerPagination
+              meta={state.resource.data.meta}
+              disabled={actionsDisabled}
+              onChange={state.setPage}
+            />
           ) : null}
         </PersonalLedgerResourceState>
         {state.error ? (

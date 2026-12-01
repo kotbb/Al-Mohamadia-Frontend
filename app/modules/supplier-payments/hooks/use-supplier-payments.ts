@@ -1,10 +1,10 @@
 "use client";
 
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 import { useUrlAccountFilter } from "@/app/modules/shared/hooks/use-url-account-filter";
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
 
 import type {
-  ListStatus,
   PaymentStatusFilterOption,
   PaymentMethodFilterOption,
   PaymentPeriodFilterOption,
@@ -22,7 +22,7 @@ import {
 } from "@/app/modules/supplier-payments/services/supplier-payments.service";
 import type {
   SupplierPayment,
-  SupplierPaymentListItem,
+  SupplierPaymentListResponse,
 } from "@/app/modules/supplier-payments/types/supplier-payments.types";
 
 const PAGE_SIZE = 10;
@@ -30,9 +30,6 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 export function useSupplierPayments() {
   const describeError = useApiErrorMessage();
-  const [payments, setPayments] = useState<SupplierPaymentListItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [summaryTotal, setSummaryTotal] = useState(0);
   const [page, setPage] = useUrlState("page", 1);
 
   const [statusFilter, setStatusFilter] = useUrlState<PaymentStatusFilterOption>("status", "all", [
@@ -62,9 +59,20 @@ export function useSupplierPayments() {
   const [supplierSuggestions, setSupplierSuggestions] = useState<Supplier[]>([]);
   const [isSearchingSuppliers, setIsSearchingSuppliers] = useState(false);
 
-  const [listStatus, setListStatus] = useState<ListStatus>("loading");
-  const [listError, setListError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+
+  const requestKey = JSON.stringify([
+    selectedAccountId,
+    statusFilter,
+    methodFilter,
+    periodFilter,
+    periodDate,
+    customRange,
+    page,
+    tick,
+  ]);
+  const { data, status: listStatus, hasLoaded, isRefreshing, actionsDisabled, error: listError, accept, fail } =
+    useListResult<SupplierPaymentListResponse>(requestKey);
 
   // Cancel flow
   const [confirmPayment, setConfirmPayment] = useState<SupplierPayment | null>(null);
@@ -101,15 +109,12 @@ export function useSupplierPayments() {
   }, [supplierSearch, selectedSupplier]);
 
   const refresh = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setTick((prev) => prev + 1);
   }, []);
 
   // Fetch supplier payments list
   useEffect(() => {
     const controller = new AbortController();
-    setListStatus("loading");
 
     listSupplierPayments(
       {
@@ -127,22 +132,28 @@ export function useSupplierPayments() {
       controller.signal,
     )
       .then((result) => {
-        setPayments(result.items);
-        setTotal(result.meta.total);
-        setSummaryTotal(result.summary.totalAmount);
-        setListStatus("success");
-        setListError(null);
+        if (!controller.signal.aborted) accept(result);
       })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = describeError(err, "Failed to load supplier payments");
-        setListStatus("error");
-        setListError(message);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) fail(describeError(error, "Failed to load supplier payments"));
       });
 
     return () => controller.abort();
-  }, [selectedAccountId, statusFilter, methodFilter, periodFilter, periodDate, customRange, page, tick]);
+  }, [
+    selectedAccountId,
+    statusFilter,
+    methodFilter,
+    periodFilter,
+    periodDate,
+    customRange,
+    page,
+    accept,
+    fail,
+    describeError,
+  ]);
 
+  const payments = data?.items ?? [];
+  const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   function selectSupplier(supplier: Supplier) {
@@ -195,8 +206,8 @@ export function useSupplierPayments() {
   return {
     payments,
     total,
-    summaryTotal,
-    page,
+    summaryTotal: data?.summary?.totalAmount ?? 0,
+    page: data?.meta.page ?? page,
     setPage,
     totalPages,
     statusFilter,
@@ -233,6 +244,9 @@ export function useSupplierPayments() {
     isSearchingSuppliers,
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     confirmPayment,
     isCancelling,

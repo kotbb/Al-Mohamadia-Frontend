@@ -1,5 +1,6 @@
 "use client";
 
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 import { useUrlSearch } from "@/app/modules/shared/hooks/use-url-search";
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
 
@@ -7,7 +8,7 @@ import { isOptionalMobile, normalizeMobile } from "@/app/modules/shared/utils/eg
 import { isSignedMoneyAmount } from "@/app/modules/shared/utils/money-validation";
 import { useTranslations } from "next-intl";
 
-import type { ListStatus, DebtFilter, CustomersToastState, CustomersConfirmKind } from "../types/use-customers.types";
+import type { DebtFilter, CustomersToastState, CustomersConfirmKind } from "../types/use-customers.types";
 import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
 
 import { useRef, useCallback, useEffect, useState } from "react";
@@ -18,7 +19,7 @@ import {
   mergeCustomers,
   updateCustomer,
 } from "@/app/modules/customers/services/customers.service";
-import type { Customer } from "@/app/modules/customers/types/customers.types";
+import type { Customer, CustomerListResponse } from "@/app/modules/customers/types/customers.types";
 
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -27,16 +28,14 @@ export function useCustomers(options?: { initialDebtFilter?: DebtFilter }) {
   const describeError = useApiErrorMessage();
   const shared = useTranslations("shared");
   const account = useTranslations("accountDetails");
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [totalDebt, setTotalDebt] = useState(0);
-  const [debtorCount, setDebtorCount] = useState(0);
   const [page, setPage] = useUrlState("page", 1);
-  const [total, setTotal] = useState(0);
   const [debtFilter, setDebtFilter] = useUrlState<DebtFilter>("hasDebt", options?.initialDebtFilter ?? "all");
   const [searchInput, setSearchInput, debouncedQ] = useUrlSearch("q", "page", SEARCH_DEBOUNCE_MS);
-  const [listStatus, setListStatus] = useState<ListStatus>("loading");
-  const [listError, setListError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+
+  const requestKey = JSON.stringify([debouncedQ, debtFilter, page, tick]);
+  const { data, status: listStatus, hasLoaded, isRefreshing, actionsDisabled, error: listError, accept, fail } =
+    useListResult<CustomerListResponse>(requestKey);
 
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -64,8 +63,6 @@ export function useCustomers(options?: { initialDebtFilter?: DebtFilter }) {
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setTick((value) => value + 1);
   }, []);
 
@@ -74,28 +71,15 @@ export function useCustomers(options?: { initialDebtFilter?: DebtFilter }) {
     const hasDebt = debtFilter === "hasDebt" ? true : undefined;
 
     listCustomers({ q: debouncedQ || undefined, hasDebt, page, limit: PAGE_SIZE }, controller.signal)
-      .then((list) => {
-        if (controller.signal.aborted) return;
-        setCustomers(list.items);
-        setTotal(list.meta.total);
-        setTotalDebt(list.summary.totalDebt);
-        setDebtorCount(list.summary.debtorCount);
-        setListStatus("success");
-        setListError(null);
+      .then((result) => {
+        if (!controller.signal.aborted) accept(result);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = describeError(error, "Request failed");
-        setCustomers([]);
-        setTotal(0);
-        setTotalDebt(0);
-        setDebtorCount(0);
-        setListError(message);
-        setListStatus("error");
+        if (!controller.signal.aborted) fail(describeError(error, "Request failed"));
       });
 
     return () => controller.abort();
-  }, [tick, page, debtFilter, debouncedQ]);
+  }, [debouncedQ, debtFilter, page, accept, fail, describeError]);
 
   const clearToast = useCallback(() => setToast(null), []);
 
@@ -320,6 +304,8 @@ export function useCustomers(options?: { initialDebtFilter?: DebtFilter }) {
     [setDebtFilter, setPage],
   );
 
+  const customers = data?.items ?? [];
+  const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return {
@@ -328,9 +314,9 @@ export function useCustomers(options?: { initialDebtFilter?: DebtFilter }) {
     },
     restoreForm: () => (lastOpenedForm.current ? openEdit(lastOpenedForm.current) : openCreate()),
     customers,
-    totalDebt,
-    debtorCount,
-    page,
+    totalDebt: data?.summary?.totalDebt ?? 0,
+    debtorCount: data?.summary?.debtorCount ?? 0,
+    page: data?.meta.page ?? page,
     totalPages,
     total,
     setPage,
@@ -340,6 +326,9 @@ export function useCustomers(options?: { initialDebtFilter?: DebtFilter }) {
     setSearchInput,
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     formMode,
     isFormOpen,

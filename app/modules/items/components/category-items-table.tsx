@@ -9,6 +9,7 @@ interface CategoryItemsTableProps {
   category: Category;
   items: Item[];
   isCollapsed: boolean;
+  actionsDisabled?: boolean;
   onToggle: () => void;
   onEdit: (itemId: string) => void;
   onDelete: (item: Item) => void;
@@ -27,6 +28,7 @@ export function CategoryItemsTable({
   category,
   items,
   isCollapsed,
+  actionsDisabled = false,
   onToggle,
   onEdit,
   onDelete,
@@ -120,7 +122,7 @@ export function CategoryItemsTable({
                     {item.pricingMode === "free_amount" ? "" : formatMoney(item.unitPrice, locale)}
                   </td>
                   <td className={`${cell} align-middle text-center`}>
-                    <RowActionsMenu label={t("colActions")} items={actions} />
+                    <RowActionsMenu label={t("colActions")} items={actions} disabled={actionsDisabled} />
                   </td>
                 </tr>
               );

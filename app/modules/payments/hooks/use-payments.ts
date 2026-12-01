@@ -1,10 +1,10 @@
 "use client";
 
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 import { useUrlAccountFilter } from "@/app/modules/shared/hooks/use-url-account-filter";
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
 
 import type {
-  ListStatus,
   PaymentStatusFilterOption,
   PaymentMethodFilterOption,
   PaymentPeriodFilterOption,
@@ -17,16 +17,13 @@ import { getCustomer, listCustomers } from "@/app/modules/customers/services/cus
 import type { Customer } from "@/app/modules/customers/types/customers.types";
 import { todayIsoDate } from "@/app/modules/invoices/utils/format-invoice-date";
 import { cancelPayment, listPayments } from "@/app/modules/payments/services/payments.service";
-import type { Payment, PaymentListItem } from "@/app/modules/payments/types/payments.types";
+import type { Payment, PaymentListResponse } from "@/app/modules/payments/types/payments.types";
 
 const PAGE_SIZE = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
 export function usePayments() {
   const describeError = useApiErrorMessage();
-  const [payments, setPayments] = useState<PaymentListItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [summaryTotal, setSummaryTotal] = useState(0);
   const [page, setPage] = useUrlState("page", 1);
 
   const [statusFilter, setStatusFilter] = useUrlState<PaymentStatusFilterOption>("status", "all", [
@@ -56,9 +53,20 @@ export function usePayments() {
   const [customerSuggestions, setCustomerSuggestions] = useState<Customer[]>([]);
   const [isSearchingCustomers, setIsSearchingCustomers] = useState(false);
 
-  const [listStatus, setListStatus] = useState<ListStatus>("loading");
-  const [listError, setListError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+
+  const requestKey = JSON.stringify([
+    selectedAccountId,
+    statusFilter,
+    methodFilter,
+    periodFilter,
+    periodDate,
+    customRange,
+    page,
+    tick,
+  ]);
+  const { data, status: listStatus, hasLoaded, isRefreshing, actionsDisabled, error: listError, accept, fail } =
+    useListResult<PaymentListResponse>(requestKey);
 
   // Cancel flow
   const [confirmPayment, setConfirmPayment] = useState<Payment | null>(null);
@@ -95,15 +103,12 @@ export function usePayments() {
   }, [customerSearch, selectedCustomer]);
 
   const refresh = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setTick((prev) => prev + 1);
   }, []);
 
   // Fetch payments list
   useEffect(() => {
     const controller = new AbortController();
-    setListStatus("loading");
 
     listPayments(
       {
@@ -121,22 +126,28 @@ export function usePayments() {
       controller.signal,
     )
       .then((result) => {
-        setPayments(result.items);
-        setTotal(result.meta.total);
-        setSummaryTotal(result.summary.totalAmount);
-        setListStatus("success");
-        setListError(null);
+        if (!controller.signal.aborted) accept(result);
       })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = describeError(err, "Failed to load payments");
-        setListStatus("error");
-        setListError(message);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) fail(describeError(error, "Failed to load payments"));
       });
 
     return () => controller.abort();
-  }, [selectedAccountId, statusFilter, methodFilter, periodFilter, periodDate, customRange, page, tick]);
+  }, [
+    selectedAccountId,
+    statusFilter,
+    methodFilter,
+    periodFilter,
+    periodDate,
+    customRange,
+    page,
+    accept,
+    fail,
+    describeError,
+  ]);
 
+  const payments = data?.items ?? [];
+  const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   function selectCustomer(customer: Customer) {
@@ -189,8 +200,8 @@ export function usePayments() {
   return {
     payments,
     total,
-    summaryTotal,
-    page,
+    summaryTotal: data?.summary?.totalAmount ?? 0,
+    page: data?.meta.page ?? page,
     setPage,
     totalPages,
     statusFilter,
@@ -227,6 +238,9 @@ export function usePayments() {
     isSearchingCustomers,
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     confirmPayment,
     isCancelling,

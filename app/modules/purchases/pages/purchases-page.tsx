@@ -1,5 +1,7 @@
 "use client";
 
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
+
 import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -41,6 +43,9 @@ export function PurchasesPage() {
     setSearchInput,
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     toast,
     clearToast,
@@ -120,7 +125,7 @@ export function PurchasesPage() {
 
       <div className="flex flex-col gap-4">
         {/* Summary Card */}
-        {listStatus === "success" ? (
+        {hasLoaded ? (
           <SurfaceCard padding="sm">
             <div className="flex flex-wrap items-center justify-between gap-4 px-2 py-1">
               <div>
@@ -146,21 +151,32 @@ export function PurchasesPage() {
           onPeriodDateChange={setPeriodDate}
         />
 
-        <PurchasesTable
-          purchases={purchases}
+        <div>
+          {hasLoaded ? <ResultsUpdate isRefreshing={isRefreshing} error={listError} onRetry={refresh} /> : null}
+          <div aria-busy={isRefreshing}>
+            <PurchasesTable
+              purchases={purchases}
+              showSupplier={true}
+              status={hasLoaded ? "success" : listStatus}
+              actionsDisabled={actionsDisabled}
+              error={listError}
+              onRetry={refresh}
+              onCancel={openCancelConfirm}
+              onEdit={(purchase) => router.push(`/purchases/${purchase.id}/edit`)}
+              onHistory={(purchase) => history.openRecord(purchase.id, purchase.invoiceNumber)}
+            />
+          </div>
+        </div>
 
-          showSupplier={true}
-          status={listStatus}
-          error={listError}
-          onRetry={refresh}
-          onCancel={openCancelConfirm}
-          onEdit={(purchase) => router.push(`/purchases/${purchase.id}/edit`)}
-          onHistory={(purchase) => history.openRecord(purchase.id, purchase.invoiceNumber)}
-        />
-
-        {listStatus === "success" && totalPages > 1 ? (
+        {hasLoaded && totalPages > 1 ? (
           <div className="flex items-center justify-center gap-3 pt-2">
-            <Button type="button" variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={actionsDisabled || page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
               {tShared("prevPage")}
             </Button>
             <span className="text-sm text-text-secondary">{t("pageOf", { page, totalPages })}</span>
@@ -168,7 +184,7 @@ export function PurchasesPage() {
               type="button"
               variant="secondary"
               size="sm"
-              disabled={page >= totalPages}
+              disabled={actionsDisabled || page >= totalPages}
               onClick={() => setPage(page + 1)}
             >
               {tShared("nextPage")}

@@ -1,4 +1,3 @@
-export type ListStatus = "idle" | "loading" | "success" | "error";
 
 export type DebtFilter = "all" | "hasDebt";
 

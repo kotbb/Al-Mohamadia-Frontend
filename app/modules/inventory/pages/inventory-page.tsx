@@ -13,10 +13,13 @@ import { ReorderThresholdModal } from "@/app/modules/inventory/components/reorde
 import { CategoryValuationModal } from "@/app/modules/inventory/components/category-valuation-modal";
 import { Toast } from "@/app/modules/shared/components/toast";
 import { Button } from "@/app/modules/shared/components/button";
+import { ErrorState } from "@/app/modules/shared/components/error-state";
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
 import type { StockItem } from "@/app/modules/inventory/types/inventory.types";
 
 export function InventoryPage() {
   const t = useTranslations("inventory");
+  const tShared = useTranslations("shared");
   const lastAdjust = useRef<StockItem | null>(null);
   const lastThreshold = useRef<StockItem | null>(null);
   const history = useAuditHistory({
@@ -40,6 +43,11 @@ export function InventoryPage() {
     setSearchInput,
     categories,
     listStatus: stockListStatus,
+    listError: stockListError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
+    retryStock,
     valuation,
     refresh: refreshStock,
   } = useInventory();
@@ -107,17 +115,32 @@ export function InventoryPage() {
             summary={summary}
           />
 
-          <StockTable
-            items={items}
-            isLoading={stockListStatus === "loading"}
-            page={stockPage}
-            totalPages={stockTotalPages}
-            totalCategories={stockMeta.total}
-            onPageChange={setStockPage}
-            onAdjustStock={(item) => setSelectedAdjustItem(item)}
-            onUpdateThreshold={(item) => setSelectedThresholdItem(item)}
-            onViewAdjustmentsForItem={(item) => itemHistory.openRecord(item.id, item.name)}
-          />
+          <div>
+            {hasLoaded ? <ResultsUpdate isRefreshing={isRefreshing} error={stockListError} onRetry={retryStock} /> : null}
+            {!hasLoaded && stockListStatus === "error" ? (
+              <ErrorState
+                title={tShared("errorTitle")}
+                message={stockListError ?? undefined}
+                retryLabel={t("retry")}
+                onRetry={retryStock}
+              />
+            ) : (
+              <div aria-busy={isRefreshing}>
+                <StockTable
+                  items={items}
+                  isLoading={!hasLoaded && stockListStatus === "loading"}
+                  actionsDisabled={actionsDisabled}
+                  page={stockPage}
+                  totalPages={stockTotalPages}
+                  totalCategories={stockMeta.total}
+                  onPageChange={setStockPage}
+                  onAdjustStock={setSelectedAdjustItem}
+                  onUpdateThreshold={setSelectedThresholdItem}
+                  onViewAdjustmentsForItem={(item) => itemHistory.openRecord(item.id, item.name)}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Modals */}

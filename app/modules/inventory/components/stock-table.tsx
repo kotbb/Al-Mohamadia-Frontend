@@ -6,13 +6,14 @@ import { isCubicPricingMode, type StockItem } from "@/app/modules/inventory/type
 import { formatMoney } from "@/app/modules/shared/utils/format-money";
 import { Badge } from "@/app/modules/shared/components/badge";
 import { RowActionsMenu } from "@/app/modules/shared/components/row-actions-menu";
-import { Button } from "@/app/modules/shared/components/button";
+import { ListPagination } from "@/app/modules/shared/components/list-pagination";
 import { CategoryToggleButton } from "@/app/modules/shared/components/category-toggle-button";
 import { useCategoryCollapse } from "@/app/modules/shared/hooks/use-category-collapse";
 
 interface StockTableProps {
   items: StockItem[];
   isLoading: boolean;
+  actionsDisabled?: boolean;
   page: number;
   totalPages: number;
   totalCategories: number;
@@ -25,6 +26,7 @@ interface StockTableProps {
 export function StockTable({
   items,
   isLoading,
+  actionsDisabled = false,
   page,
   totalPages,
   totalCategories,
@@ -35,7 +37,6 @@ export function StockTable({
 }: StockTableProps) {
   const t = useTranslations("inventory");
   const tAudit = useTranslations("audit");
-  const tShared = useTranslations("shared");
   const locale = useLocale();
 
   const formatQuantity = (qty: number, isCubic: boolean) => {
@@ -233,6 +234,7 @@ export function StockTable({
                               {/* Actions (3-dots menu containing Adjust Stock, Threshold, History) */}
                               <td className="px-3 py-1 text-center">
                                 <RowActionsMenu
+                                  disabled={actionsDisabled}
                                   size="default"
                                   label={t("colActions")}
                                   items={[
@@ -267,32 +269,13 @@ export function StockTable({
         </div>
       )}
 
-      {/* Pagination Bar */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between px-2 text-sm text-text-secondary">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={page <= 1 || isLoading}
-            onClick={() => onPageChange(page - 1)}
-          >
-            {tShared("prevPage")}
-          </Button>
-
-          <span className="text-sm">{t("categoryPageOf", { page, totalPages })}</span>
-
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={page >= totalPages || isLoading}
-            onClick={() => onPageChange(page + 1)}
-          >
-            {tShared("nextPage")}
-          </Button>
-        </div>
-      )}
+      <ListPagination
+        page={page}
+        totalPages={totalPages}
+        pageLabel={t("categoryPageOf", { page, totalPages })}
+        disabled={actionsDisabled || isLoading}
+        onPageChange={onPageChange}
+      />
     </div>
   );
 }

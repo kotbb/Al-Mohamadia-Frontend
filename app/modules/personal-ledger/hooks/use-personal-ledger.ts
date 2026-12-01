@@ -27,13 +27,17 @@ export function usePersonalLedger() {
   const load = useCallback(
     async (signal: AbortSignal) => {
       const result = await listPersonalLedgerMovements({ from, to, q, page: filters.page }, signal);
+      if (signal.aborted) return;
       const lastPage = Math.max(1, Math.ceil(result.meta.total / result.meta.limit));
-      if (!signal.aborted && filters.page > lastPage) setFilters((previous) => ({ ...previous, page: lastPage }));
+      if (filters.page > lastPage) {
+        setFilters((previous) => (previous.page === filters.page ? { ...previous, page: lastPage } : previous));
+        return;
+      }
       return result;
     },
     [from, to, q, filters.page, setFilters],
   );
-  const resource = usePersonalLedgerResource(load);
+  const resource = usePersonalLedgerResource(load, 0, true, "movements");
   const [deleteTarget, setDeleteTarget] = useState<LedgerMovement | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);

@@ -1,5 +1,7 @@
 "use client";
 
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
+
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { AppShell } from "@/app/layout/app-shell";
@@ -48,6 +50,9 @@ export function SupplierPaymentsPage() {
     isSearchingSuppliers,
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     confirmPayment,
     isCancelling,
@@ -170,21 +175,32 @@ export function SupplierPaymentsPage() {
         />
 
         {/* Table */}
-        <SupplierPaymentsTable
-          payments={payments}
-
-          showSupplier={true}
-          status={listStatus}
-          error={listError}
-          onRetry={refresh}
-          onCancel={openCancelConfirm}
-          onHistory={(payment, label) => history.openRecord(payment.id, label)}
-        />
+        <div>
+          {hasLoaded ? <ResultsUpdate isRefreshing={isRefreshing} error={listError} onRetry={refresh} /> : null}
+          <div aria-busy={isRefreshing}>
+            <SupplierPaymentsTable
+              payments={payments}
+              showSupplier={true}
+              status={hasLoaded ? "success" : listStatus}
+              actionsDisabled={actionsDisabled}
+              error={listError}
+              onRetry={refresh}
+              onCancel={openCancelConfirm}
+              onHistory={(payment, label) => history.openRecord(payment.id, label)}
+            />
+          </div>
+        </div>
 
         {/* Pagination */}
-        {listStatus === "success" && totalPages > 1 ? (
+        {hasLoaded && totalPages > 1 ? (
           <div className="flex items-center justify-center gap-3">
-            <Button type="button" variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={actionsDisabled || page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
               {t("prevPage")}
             </Button>
             <span className="text-sm text-text-secondary">{t("pageOf", { page, totalPages })}</span>
@@ -192,7 +208,7 @@ export function SupplierPaymentsPage() {
               type="button"
               variant="secondary"
               size="sm"
-              disabled={page >= totalPages}
+              disabled={actionsDisabled || page >= totalPages}
               onClick={() => setPage(page + 1)}
             >
               {t("nextPage")}

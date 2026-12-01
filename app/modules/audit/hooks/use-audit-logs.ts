@@ -1,6 +1,7 @@
 "use client";
 
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 
 import type { ListStatus, UseAuditLogsOptions } from "../types/use-audit-logs.types";
 import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
@@ -8,7 +9,7 @@ import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { listAuditLogs } from "@/app/modules/audit/services/audit.service";
-import type { AuditLog } from "@/app/modules/audit/types/audit.types";
+import type { AuditLogListResponse } from "@/app/modules/audit/types/audit.types";
 import { actionsForViewer } from "@/app/modules/audit/utils/audit-catalog";
 
 const PAGE_SIZE = 10;
@@ -16,9 +17,7 @@ const PAGE_SIZE = 10;
 export function useAuditLogs({ lockedEntityType, entityId, initialAction = "" }: UseAuditLogsOptions = {}) {
   const describeError = useApiErrorMessage();
   const scope = entityId || lockedEntityType ? "audit" : "";
-  const { isSuperAdmin } = useAuth();
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [total, setTotal] = useState(0);
+  const { user, isSuperAdmin } = useAuth();
   const [page, setPage] = useUrlState(scope ? "auditPage" : "page", 1);
 
   const [userId, setUserIdState] = useUrlState(scope ? "auditUserId" : "userId", "");
@@ -31,27 +30,19 @@ export function useAuditLogs({ lockedEntityType, entityId, initialAction = "" }:
   const [from, setFromState] = useUrlState(scope ? "auditFrom" : "from", "");
   const [to, setToState] = useUrlState(scope ? "auditTo" : "to", "");
 
-  const [listStatus, setListStatus] = useState<ListStatus>("loading");
-  const [listError, setListError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   const dateOrderInvalid = Boolean(from && to && from > to);
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const requestKey = JSON.stringify([userId, action, entityType, from, to, page, tick]);
+  const scopeKey = JSON.stringify([user?.id, lockedEntityType, entityId, initialAction, isSuperAdmin]);
+  const { data, status, hasLoaded, isRefreshing, actionsDisabled, error, accept, fail } =
+    useListResult<AuditLogListResponse>(requestKey, scopeKey);
+  const totalPages = Math.max(1, Math.ceil((data?.meta.total ?? 0) / PAGE_SIZE));
+  const listStatus: ListStatus = hasLoaded || dateOrderInvalid ? "success" : status;
 
   const resetPage = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setPage(1);
   }, [setPage]);
-
-  const goToPage = useCallback(
-    (next: number) => {
-      setListStatus("loading");
-      setListError(null);
-      setPage(next);
-    },
-    [setPage],
-  );
 
   const setUserId = useCallback(
     (value: string) => {
@@ -101,8 +92,6 @@ export function useAuditLogs({ lockedEntityType, entityId, initialAction = "" }:
   );
 
   const refresh = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setTick((prev) => prev + 1);
   }, []);
 
@@ -125,27 +114,22 @@ export function useAuditLogs({ lockedEntityType, entityId, initialAction = "" }:
       controller.signal,
     )
       .then((result) => {
-        setLogs(result.items);
-        setTotal(result.meta.total);
-        setListStatus("success");
-        setListError(null);
+        if (!controller.signal.aborted) accept(result);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        const message = describeError(err, "Failed to load audit logs");
-        setListStatus("error");
-        setListError(message);
+        fail(describeError(err, "Failed to load audit logs"));
       });
 
     return () => controller.abort();
-  }, [userId, action, entityType, entityId, from, to, page, tick, dateOrderInvalid]);
+  }, [userId, action, entityType, entityId, from, to, page, dateOrderInvalid, accept, fail, describeError]);
 
   const hasActiveFilters = Boolean(userId || action || entityId || (!lockedEntityType && entityType) || from || to);
 
   return {
-    logs,
-    page,
-    setPage: goToPage,
+    logs: data?.items ?? [],
+    page: data?.meta.page ?? page,
+    setPage,
     totalPages,
     userId,
     setUserId,
@@ -160,7 +144,10 @@ export function useAuditLogs({ lockedEntityType, entityId, initialAction = "" }:
     setTo,
     dateOrderInvalid,
     listStatus,
-    listError,
+    listError: dateOrderInvalid ? null : error,
+    hasLoaded,
+    isRefreshing: !dateOrderInvalid && isRefreshing,
+    actionsDisabled: dateOrderInvalid || actionsDisabled,
     refresh,
     hasActiveFilters,
   };

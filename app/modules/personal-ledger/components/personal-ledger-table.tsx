@@ -12,9 +12,18 @@ interface Props {
   onDelete: (row: LedgerMovement) => void;
   onContact?: (id: string) => void;
   showContact?: boolean;
+  actionsDisabled?: boolean;
 }
 
-export function PersonalLedgerTable({ rows, onView, onEdit, onDelete, onContact, showContact = true }: Props) {
+export function PersonalLedgerTable({
+  rows,
+  onView,
+  onEdit,
+  onDelete,
+  onContact,
+  showContact = true,
+  actionsDisabled = false,
+}: Props) {
   const t = useTranslations("personalLedger");
   const locale = useLocale();
   const methodLabels = Object.fromEntries(ledgerMethods.map((method) => [method, t(`methods.${method}`)])) as Record<
@@ -39,8 +48,9 @@ export function PersonalLedgerTable({ rows, onView, onEdit, onDelete, onContact,
           {rows.map((row) => (
             <tr
               key={row.id}
-              className="cursor-pointer border-b border-border transition-colors last:border-b-0 hover:bg-surface-muted/50"
+              className={`border-b border-border transition-colors last:border-b-0 ${actionsDisabled ? "" : "cursor-pointer hover:bg-surface-muted/50"}`}
               onClick={(event) => {
+                if (actionsDisabled) return;
                 const target = event.target as Element;
                 if (!event.currentTarget.contains(target) || target.closest("button,a,[role=menuitem]")) return;
                 if (window.getSelection()?.toString()) return;
@@ -50,7 +60,8 @@ export function PersonalLedgerTable({ rows, onView, onEdit, onDelete, onContact,
               <td className="whitespace-nowrap px-4 py-3 text-text-secondary">
                 <button
                   type="button"
-                  className="ds-focus-ring rounded text-start hover:underline"
+                  className="ds-focus-ring rounded text-start enabled:hover:underline"
+                  disabled={actionsDisabled}
                   onClick={() => onView(row)}
                 >
                   {formatLedgerDate(row.movementDate, locale)}
@@ -60,7 +71,8 @@ export function PersonalLedgerTable({ rows, onView, onEdit, onDelete, onContact,
                 <td className="px-4 py-3 font-medium text-text-primary">
                   <button
                     type="button"
-                    className="ds-focus-ring rounded text-start hover:underline"
+                    className="ds-focus-ring rounded text-start enabled:hover:underline"
+                    disabled={actionsDisabled}
                     onClick={() => (onContact ? onContact(row.contactId) : onView(row))}
                   >
                     {row.contactName}
@@ -90,6 +102,7 @@ export function PersonalLedgerTable({ rows, onView, onEdit, onDelete, onContact,
                 <RowActionsMenu
                   label={t("actions")}
                   size="default"
+                  disabled={actionsDisabled}
                   items={[
                     { id: "view", label: t("view"), onSelect: () => onView(row) },
                     { id: "edit", label: t("edit"), onSelect: () => onEdit(row) },

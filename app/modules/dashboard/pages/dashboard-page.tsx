@@ -11,6 +11,7 @@ import { useDashboard } from "@/app/modules/dashboard/hooks/use-dashboard";
 import { AppShell } from "@/app/layout/app-shell";
 import { Button } from "@/app/modules/shared/components/button";
 import { ErrorState } from "@/app/modules/shared/components/error-state";
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
 import { DashboardSkeleton } from "@/app/modules/dashboard/components/dashboard-skeleton";
 
 const DashboardSalesChart = dynamic(
@@ -45,6 +46,7 @@ export function DashboardPage() {
     setCustomRange,
     setPeriodDate,
     isRefreshing,
+    actionsDisabled,
     refresh,
   } = useDashboard();
 
@@ -60,9 +62,9 @@ export function DashboardPage() {
         </Button>
       }
     >
-      {status === "loading" ? <DashboardSkeleton message={t("loading")} /> : null}
+      {!data && status === "loading" ? <DashboardSkeleton message={t("loading")} /> : null}
 
-      {status === "error" ? (
+      {!data && status === "error" ? (
         <ErrorState
           title={tShared("errorTitle")}
           message={error ?? t("loadError")}
@@ -71,7 +73,7 @@ export function DashboardPage() {
         />
       ) : null}
 
-      {status === "success" && data ? (
+      {data ? (
         <div className="flex flex-col gap-6">
           <DashboardTodayKpis today={data.today} debt={data.debt} />
           <DashboardPeriodControls
@@ -82,16 +84,18 @@ export function DashboardPage() {
             onCustomRangeChange={setCustomRange}
             onPeriodDateChange={setPeriodDate}
           />
-          <DashboardPeriodFinancials financials={data.periodFinancials} />
-          <div
-            className={`grid grid-cols-1 gap-4 lg:grid-cols-5 ${isRefreshing ? "pointer-events-none opacity-60" : ""}`}
-            aria-busy={isRefreshing}
-          >
-            <div className="lg:col-span-3">
-              <DashboardSalesChart series={data.salesSeries} period={data.period.period} />
-            </div>
-            <div className="lg:col-span-2">
-              <DashboardTopSellers items={data.topSellingItems} />
+          <div>
+            <ResultsUpdate isRefreshing={isRefreshing} error={error} onRetry={refresh} />
+            <div className="flex flex-col gap-4" aria-busy={isRefreshing}>
+              <DashboardPeriodFinancials financials={data.periodFinancials} />
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+                <div className="lg:col-span-3">
+                  <DashboardSalesChart series={data.salesSeries} period={data.period.period} />
+                </div>
+                <div className="lg:col-span-2">
+                  <DashboardTopSellers items={data.topSellingItems} actionsDisabled={actionsDisabled} />
+                </div>
+              </div>
             </div>
           </div>
         </div>

@@ -12,6 +12,7 @@ import { formatInvoiceDate } from "@/app/modules/invoices/utils/format-invoice-d
 interface CategoriesListProps {
   categories: CategoryListRow[];
   hasFilters?: boolean;
+  actionsDisabled?: boolean;
   status: "idle" | "loading" | "success" | "error";
   error: string | null;
   onRetry: () => void;
@@ -62,6 +63,7 @@ function CategoryFolderIcon({ className = "h-4 w-4" }: { className?: string }) {
 export function CategoriesList({
   categories,
   hasFilters = false,
+  actionsDisabled = false,
   status,
   error,
   onRetry,
@@ -146,8 +148,9 @@ export function CategoriesList({
                 <td className="px-4 py-3">
                   <button
                     type="button"
+                    disabled={actionsDisabled}
                     onClick={() => onEdit(category)}
-                    className="ds-focus-ring group inline-flex items-center gap-3 rounded-xl text-start transition-colors"
+                    className="ds-focus-ring group inline-flex items-center gap-3 rounded-xl text-start transition-colors disabled:cursor-not-allowed"
                   >
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors duration-150 group-hover:bg-primary group-hover:text-primary-foreground">
                       <CategoryFolderIcon className="h-4 w-4" />
@@ -180,7 +183,7 @@ export function CategoriesList({
                   {formatInvoiceDate(category.updatedAt, locale)}
                 </td>
                 <td className="px-4 py-3 text-center">
-                  <RowActionsMenu label={t("colActions")} items={actions} />
+                  <RowActionsMenu label={t("colActions")} items={actions} disabled={actionsDisabled} />
                 </td>
               </tr>
             );

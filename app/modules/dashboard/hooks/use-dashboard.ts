@@ -1,9 +1,7 @@
 "use client";
 
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
-
-import type { AsyncStatus } from "../types/use-dashboard.types";
-
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 import { useCallback, useEffect, useState } from "react";
 import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
 import { getDashboard } from "@/app/modules/dashboard/services/dashboard.service";
@@ -12,9 +10,6 @@ import { todayIsoDate } from "@/app/modules/invoices/utils/format-invoice-date";
 
 export function useDashboard() {
   const describeError = useApiErrorMessage();
-  const [data, setData] = useState<DashboardResponse | null>(null);
-  const [status, setStatus] = useState<AsyncStatus>("loading");
-  const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useUrlState<SalesInvoicePeriod | "custom">("period", "month", [
     "day",
     "week",
@@ -28,7 +23,12 @@ export function useDashboard() {
     return { from: `${today.slice(0, 7)}-01`, to: today };
   });
   const [tick, setTick] = useState(0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const date = period === "custom" ? undefined : periodDate;
+  const from = period === "custom" ? customRange.from : undefined;
+  const to = period === "custom" ? customRange.to : undefined;
+  const { data, status, error, isRefreshing, actionsDisabled, accept, fail } = useListResult<DashboardResponse>(
+    JSON.stringify([period, date, from, to, tick]),
+  );
 
   const refresh = useCallback(() => {
     setTick((value) => value + 1);
@@ -36,27 +36,16 @@ export function useDashboard() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setError(null);
-    setIsRefreshing(true);
-    // Keep prior success UI (incl. period controls) while refetching.
-    setStatus((current) => (current === "success" ? current : "loading"));
-
-    getDashboard(period === "custom" ? customRange : { period, date: periodDate }, controller.signal)
+    getDashboard(period === "custom" ? { from, to } : { period, date }, controller.signal)
       .then((response) => {
-        setData(response);
-        setStatus("success");
-        setIsRefreshing(false);
+        if (!controller.signal.aborted) accept(response);
       })
       .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setStatus("error");
-        setData(null);
-        setIsRefreshing(false);
-        setError(describeError(err, "Failed to load dashboard"));
+        if (!controller.signal.aborted) fail(describeError(err, "Failed to load dashboard"));
       });
 
     return () => controller.abort();
-  }, [period, periodDate, customRange, tick, describeError]);
+  }, [period, date, from, to, describeError, accept, fail]);
 
   return {
     data,
@@ -69,6 +58,7 @@ export function useDashboard() {
     setCustomRange: (from: string, to: string) => setCustomRange({ from, to }),
     setPeriodDate,
     isRefreshing,
+    actionsDisabled,
     refresh,
   };
 }

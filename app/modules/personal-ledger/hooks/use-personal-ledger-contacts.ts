@@ -27,7 +27,7 @@ export function usePersonalLedgerContacts(onChanged: () => void, active = true) 
     (signal: AbortSignal) => listPersonalLedgerContacts({ page, q: query, includeInactive: true }, signal),
     [page, query],
   );
-  const resource = usePersonalLedgerResource(load, 0, active);
+  const resource = usePersonalLedgerResource(load, 0, active, "contacts");
 
   async function save() {
     if (lock.current || !editor) return;

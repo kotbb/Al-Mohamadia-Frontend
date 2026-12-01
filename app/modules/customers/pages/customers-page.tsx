@@ -1,4 +1,6 @@
 "use client";
+
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
 import { useSearchParams } from "next/navigation";
 import { useTranslations, useLocale } from "next-intl";
 import { AppShell } from "@/app/layout/app-shell";
@@ -34,6 +36,9 @@ export function CustomersPage() {
     setSearchInput,
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     formMode,
     isFormOpen,
@@ -239,21 +244,33 @@ export function CustomersPage() {
           </div>
         </div>
 
-        <CustomersList
-          customers={customers}
-          status={listStatus}
-          error={listError}
-          onRetry={refresh}
-          onEdit={openEdit}
-          onDeactivate={openDeactivateConfirm}
-          onActivate={openActivateConfirm}
-          onDelete={openDeleteConfirm}
-          onHistory={(customer) => history.openRecord(customer.id, customer.name)}
-        />
+        <div>
+          {hasLoaded ? <ResultsUpdate isRefreshing={isRefreshing} error={listError} onRetry={refresh} /> : null}
+          <div aria-busy={isRefreshing}>
+            <CustomersList
+              customers={customers}
+              status={hasLoaded ? "success" : listStatus}
+              actionsDisabled={actionsDisabled}
+              error={listError}
+              onRetry={refresh}
+              onEdit={openEdit}
+              onDeactivate={openDeactivateConfirm}
+              onActivate={openActivateConfirm}
+              onDelete={openDeleteConfirm}
+              onHistory={(customer) => history.openRecord(customer.id, customer.name)}
+            />
+          </div>
+        </div>
 
-        {listStatus === "success" && totalPages > 1 ? (
+        {hasLoaded && totalPages > 1 ? (
           <div className="flex items-center justify-center gap-3">
-            <Button type="button" variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={actionsDisabled || page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
               {t("prevPage")}
             </Button>
             <span className="text-sm text-text-secondary">{t("pageOf", { page, totalPages })}</span>
@@ -261,7 +278,7 @@ export function CustomersPage() {
               type="button"
               variant="secondary"
               size="sm"
-              disabled={page >= totalPages}
+              disabled={actionsDisabled || page >= totalPages}
               onClick={() => setPage(page + 1)}
             >
               {t("nextPage")}

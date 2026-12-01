@@ -16,6 +16,9 @@ export interface UseItemsPageResult {
   totalPages: number;
   setPage: (page: number) => void;
   status: LoadStatus;
+  hasLoaded: boolean;
+  isRefreshing: boolean;
+  actionsDisabled: boolean;
   error: string | null;
   refresh: () => void;
   filters: ItemsPageFilters;

@@ -1,59 +1,113 @@
 "use client";
-import { useContext, useEffect, useRef } from "react";
-import { NavigationContext } from "../components/navigation-context";
+
+import { useLayoutEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/auth-provider";
 
+interface ScrollEntry {
+  href: string;
+  stopRestoring: () => void;
+}
+
 export function useNavigationScroll() {
   const pathname = usePathname();
-  const params = useSearchParams();
-  const query = params.toString();
+  const query = useSearchParams().toString();
   const ref = useRef<HTMLDivElement>(null);
-  const navigation = useContext(NavigationContext);
-  const { user } = useAuth();
-  useEffect(() => {
+  const entry = useRef<ScrollEntry | null>(null);
+  const userId = useAuth().user?.id;
+
+  useLayoutEffect(() => {
     const element = ref.current;
-    if (!element || !user) return;
-    const key = `al-scroll-v1:${user.id}:${location.pathname}${location.search}`;
+    if (!element || !userId) return;
+
+    const routePath = location.pathname;
+    const href = routePath + location.search;
+    const storageKey = (url: string) => `al-scroll-v1:${userId}:${url}`;
     let saved = 0;
     try {
-      saved = Number(sessionStorage.getItem(key)) || 0;
-    } catch {}
-    let touched = false;
-    const restore = () => {
-      if (!touched && element.scrollHeight - element.clientHeight >= saved) element.scrollTop = saved;
+      const stored = Number(sessionStorage.getItem(storageKey(href)));
+      if (Number.isFinite(stored) && stored > 0) saved = stored;
+    } catch {
+      // Session storage can be unavailable.
+    }
+
+    let restoring = true;
+    let observer: ResizeObserver | undefined;
+    let latestOffset = element.scrollTop;
+    let savedHref: string | undefined;
+    const trackScroll = () => {
+      if (element.scrollTop !== latestOffset) savedHref = undefined;
+      latestOffset = element.scrollTop;
     };
-    const observer = new ResizeObserver(restore);
-    observer.observe(element);
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
-    const mutations = new MutationObserver(restore);
-    mutations.observe(element, { childList: true, subtree: true });
-    const touch = () => {
-      touched = true;
-    };
-    element.addEventListener("pointerdown", touch, { passive: true });
-    element.addEventListener("keydown", touch);
-    element.addEventListener("wheel", touch, { passive: true });
-    element.addEventListener("touchstart", touch, { passive: true });
-    const save = () => {
+    const persist = (url: string) => {
       try {
-        sessionStorage.setItem(key, String(element.scrollTop));
-      } catch {}
+        sessionStorage.setItem(storageKey(url), String(latestOffset));
+        savedHref = url;
+      } catch {
+        // Session storage can be unavailable.
+      }
     };
+    const stopRestoring = () => {
+      restoring = false;
+      observer?.disconnect();
+    };
+    const routeEntry = { href, stopRestoring };
+    entry.current = routeEntry;
+
+    const restore = () => {
+      if (!restoring) return;
+      if (location.pathname + location.search !== href) {
+        stopRestoring();
+        return;
+      }
+      if (element.scrollHeight - element.clientHeight < saved && saved > 0) return;
+      element.scrollTop = saved;
+      trackScroll();
+      stopRestoring();
+    };
+
+    const save = (event: Event) => {
+      const url = event instanceof CustomEvent ? event.detail : location.pathname + location.search;
+      if (typeof url !== "string") return;
+      const sourceHref = url.split("#", 1)[0];
+      if (sourceHref.split("?", 1)[0] !== routePath || (sourceHref === href && restoring)) return;
+      trackScroll();
+      routeEntry.href = sourceHref;
+      persist(sourceHref);
+    };
+
+    restore();
+    if (restoring) {
+      observer = new ResizeObserver(restore);
+      observer.observe(element);
+      for (const child of Array.from(element.children)) observer.observe(child);
+    }
+
+    const interactions = ["pointerdown", "keydown", "wheel", "touchstart"];
+    for (const event of interactions) element.addEventListener(event, stopRestoring, { passive: true });
+    element.addEventListener("scroll", trackScroll, { passive: true });
     window.addEventListener("app-navigation-leave", save);
     window.addEventListener("pagehide", save);
-    restore();
     return () => {
-      save();
-      observer.disconnect();
-      mutations.disconnect();
-      element.removeEventListener("pointerdown", touch);
-      element.removeEventListener("keydown", touch);
-      element.removeEventListener("wheel", touch);
-      element.removeEventListener("touchstart", touch);
+      // Locale switches can bypass AppHistory. Keep the last offset even after pane removal.
+      if (!restoring && savedHref !== routeEntry.href) persist(routeEntry.href);
+      stopRestoring();
+      entry.current = null;
+      for (const event of interactions) element.removeEventListener(event, stopRestoring);
+      element.removeEventListener("scroll", trackScroll);
       window.removeEventListener("app-navigation-leave", save);
       window.removeEventListener("pagehide", save);
     };
-  }, [navigation, user, pathname, query]);
+  }, [pathname, userId]);
+
+  useLayoutEffect(() => {
+    const current = entry.current;
+    const href = location.pathname + location.search;
+    if (current && current.href !== href) {
+      current.stopRestoring();
+      current.href = href;
+    }
+  }, [pathname, query]);
+
   return ref;
 }

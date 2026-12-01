@@ -21,6 +21,7 @@ interface SupplierPaymentsTableProps {
   payments: SupplierPaymentListItem[];
   showSupplier?: boolean;
   status: "idle" | "loading" | "success" | "error";
+  actionsDisabled?: boolean;
   error: string | null;
   onRetry: () => void;
   onCancel: (payment: SupplierPayment) => void;
@@ -31,6 +32,7 @@ export function SupplierPaymentsTable({
   payments,
   showSupplier = false,
   status,
+  actionsDisabled = false,
   error,
   onRetry,
   onCancel,
@@ -96,7 +98,7 @@ export function SupplierPaymentsTable({
                 </td>
                 {showSupplier ? (
                   <td className="px-4 py-3 text-text-primary">
-                    {payment.supplierId && payment.supplierName !== null ? (
+                    {!actionsDisabled && payment.supplierId && payment.supplierName !== null ? (
                       <Link
                         href={`/suppliers/${payment.supplierId}?from=/supplier-payments`}
                         className="ds-focus-ring rounded font-medium text-text-primary hover:underline"
@@ -104,7 +106,7 @@ export function SupplierPaymentsTable({
                         {supplierName}
                       </Link>
                     ) : (
-                      <span className="text-text-secondary">-</span>
+                      <span className="text-text-secondary">{supplierName}</span>
                     )}
                   </td>
                 ) : null}
@@ -134,7 +136,7 @@ export function SupplierPaymentsTable({
                 <td className="px-4 py-3 text-center">
                   {actions.length > 0 ? (
                     <div className="flex items-center justify-center">
-                      <RowActionsMenu label={t("colActions")} items={actions} />
+                      <RowActionsMenu label={t("colActions")} items={actions} disabled={actionsDisabled} />
                     </div>
                   ) : (
                     <span className="text-text-muted">-</span>

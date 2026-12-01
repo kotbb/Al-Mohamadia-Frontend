@@ -15,6 +15,7 @@ import { useDialogDescriptor } from "@/app/modules/shared/hooks/use-dialog-descr
 import { formatMoney } from "@/app/modules/shared/utils/format-money";
 import { Button } from "@/app/modules/shared/components/button";
 import { ConfirmDialog } from "@/app/modules/shared/components/row-actions-menu";
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
 import { SurfaceCard } from "@/app/modules/shared/components/surface-card";
 import { Toast } from "@/app/modules/shared/components/toast";
 
@@ -30,6 +31,7 @@ export function InvoicesPage() {
     invoices,
     summaryTotalAmount,
     page,
+    resolvedPage,
     totalPages,
     setPage,
     statusFilter,
@@ -163,39 +165,22 @@ export function InvoicesPage() {
           onPeriodDateChange={setPeriodDate}
         />
 
-        <div aria-busy={isRefreshing}>
-          {hasLoaded ? (
-            <div className="mb-2 flex min-h-6 items-center gap-2 text-sm text-text-secondary" role="status">
-              {isRefreshing ? (
-                <>
-                  <span
-                    className="h-4 w-4 animate-spin rounded-full border-2 border-border border-t-primary motion-reduce:animate-none"
-                    aria-hidden="true"
-                  />
-                  {t("updatingList")}
-                </>
-              ) : listStatus === "error" ? (
-                <div className="flex flex-wrap items-center gap-2 text-danger" role="alert">
-                  <span>{listError ?? t("listError")}</span>
-                  <Button type="button" variant="ghost" size="sm" onClick={refresh}>
-                    {t("retry")}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          <InvoicesList
-            invoices={invoices}
-            status={hasLoaded ? "success" : listStatus}
-            actionsDisabled={actionsDisabled}
-            error={listError}
-            onRetry={refresh}
-            onEdit={handleEdit}
-            onPrint={(invoice) => router.push(`/invoices/${invoice.id}/export`)}
-            onShare={(invoice) => setShareInvoiceTarget(invoice.id)}
-            onCancel={openCancelConfirm}
-            onHistory={(invoice) => history.openRecord(invoice.id, invoice.invoiceNumber)}
-          />
+        <div>
+          {hasLoaded ? <ResultsUpdate isRefreshing={isRefreshing} error={listError} onRetry={refresh} /> : null}
+          <div aria-busy={isRefreshing}>
+            <InvoicesList
+              invoices={invoices}
+              status={hasLoaded ? "success" : listStatus}
+              actionsDisabled={actionsDisabled}
+              error={listError}
+              onRetry={refresh}
+              onEdit={handleEdit}
+              onPrint={(invoice) => router.push(`/invoices/${invoice.id}/export`)}
+              onShare={(invoice) => setShareInvoiceTarget(invoice.id)}
+              onCancel={openCancelConfirm}
+              onHistory={(invoice) => history.openRecord(invoice.id, invoice.invoiceNumber)}
+            />
+          </div>
         </div>
 
         {hasLoaded && totalPages > 1 ? (
@@ -209,7 +194,7 @@ export function InvoicesPage() {
             >
               {t("prevPage")}
             </Button>
-            <span className="text-sm text-text-secondary">{t("pageOf", { page, totalPages })}</span>
+            <span className="text-sm text-text-secondary">{t("pageOf", { page: resolvedPage, totalPages })}</span>
             <Button
               type="button"
               variant="secondary"

@@ -1,10 +1,10 @@
 "use client";
 
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 import { useUrlSearch } from "@/app/modules/shared/hooks/use-url-search";
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
 
 import type {
-  ListStatus,
   PurchaseStatusFilterOption,
   PurchasePeriodFilterOption,
   PurchasesToastState,
@@ -18,7 +18,7 @@ import { cancelPurchase, listPurchases } from "@/app/modules/purchases/services/
 import type {
   ListPurchasesFilters,
   PurchaseInvoice,
-  PurchaseInvoiceListItem,
+  PurchaseInvoiceListResponse,
 } from "@/app/modules/purchases/types/purchases.types";
 
 const PAGE_SIZE = 10;
@@ -26,9 +26,6 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 export function usePurchases(options?: UsePurchasesOptions) {
   const describeError = useApiErrorMessage();
-  const [purchases, setPurchases] = useState<PurchaseInvoiceListItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [summaryTotalAmount, setSummaryTotalAmount] = useState(0);
   const [page, setPage] = useUrlState(options?.supplierId ? "purchasePage" : "page", 1);
   const pageSize = options?.pageSize ?? PAGE_SIZE;
 
@@ -57,9 +54,22 @@ export function usePurchases(options?: UsePurchasesOptions) {
     SEARCH_DEBOUNCE_MS,
   );
 
-  const [listStatus, setListStatus] = useState<ListStatus>("loading");
-  const [listError, setListError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+
+  const requestKey = JSON.stringify([
+    page,
+    pageSize,
+    statusFilter,
+    supplierIdFilter,
+    periodFilter,
+    periodDate,
+    customRange,
+    debouncedSearch,
+    options?.supplierId,
+    tick,
+  ]);
+  const { data, status: listStatus, hasLoaded, isRefreshing, actionsDisabled, error: listError, accept, fail } =
+    useListResult<PurchaseInvoiceListResponse>(requestKey, options?.supplierId);
 
   // Cancel invoice state
   const [confirmPurchase, setConfirmPurchase] = useState<PurchaseInvoice | null>(null);
@@ -68,11 +78,7 @@ export function usePurchases(options?: UsePurchasesOptions) {
   const [toast, setToast] = useState<PurchasesToastState | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Debounce search input
-
   const refresh = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setTick((t) => t + 1);
   }, []);
 
@@ -108,16 +114,11 @@ export function usePurchases(options?: UsePurchasesOptions) {
     }
 
     listPurchases(filters, controller.signal)
-      .then((res) => {
-        setPurchases(res.items);
-        setTotal(res.meta.total);
-        setSummaryTotalAmount(res.summary?.totalAmount ?? 0);
-        setListStatus("success");
+      .then((result) => {
+        if (!controller.signal.aborted) accept(result);
       })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setListStatus("error");
-        setListError(describeError(err, "Failed to load purchases"));
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) fail(describeError(error, "Failed to load purchases"));
       });
 
     return () => controller.abort();
@@ -131,7 +132,9 @@ export function usePurchases(options?: UsePurchasesOptions) {
     customRange,
     debouncedSearch,
     options?.supplierId,
-    tick,
+    accept,
+    fail,
+    describeError,
   ]);
 
   function openCancelConfirm(purchase: PurchaseInvoice) {
@@ -175,13 +178,15 @@ export function usePurchases(options?: UsePurchasesOptions) {
     setActionError(null);
   }
 
+  const purchases = data?.items ?? [];
+  const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return {
     purchases,
     total,
-    summaryTotalAmount,
-    page,
+    summaryTotalAmount: data?.summary?.totalAmount ?? 0,
+    page: data?.meta.page ?? page,
     totalPages,
     setPage,
 
@@ -215,6 +220,9 @@ export function usePurchases(options?: UsePurchasesOptions) {
 
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
 
     confirmPurchase,

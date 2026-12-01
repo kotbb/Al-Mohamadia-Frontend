@@ -46,6 +46,75 @@ function stubs(locale) {
 }
 
 for (const locale of ["ar", "en"]) {
+  test(`dashboard list and chart show plain amounts with separated axes (${locale})`, () => {
+    const translations = stubs(locale);
+    const { DashboardTopSellers } = load("@/app/modules/dashboard/components/dashboard-top-sellers", translations);
+    const revenue = 683017.9;
+    const html = renderToStaticMarkup(
+      createElement(DashboardTopSellers, { items: [{ itemId: "one", name: "Oak", revenue }] }),
+    );
+    const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(revenue);
+    assert.ok(html.includes(formatted));
+    assert.doesNotMatch(html, /currency/);
+
+    const axes = {};
+    let dateLabels;
+    let tooltipValue;
+    let wideMonth = false;
+    let resizeChart;
+    const { DashboardSalesChart } = load("@/app/modules/dashboard/components/dashboard-sales-chart", {
+      ...translations,
+      react: { ...native("react"), useState: () => [wideMonth, (wide) => { wideMonth = wide; }] },
+      recharts: {
+        ResponsiveContainer: ({ children, onResize }) => {
+          resizeChart = onResize;
+          return children;
+        },
+        BarChart: ({ children, data }) => {
+          dateLabels = data.map((point) => point.label);
+          return children;
+        },
+        CartesianGrid: () => null,
+        Bar: () => null,
+        XAxis: (props) => { axes.x = props; return null; },
+        YAxis: (props) => { axes.y = props; return null; },
+        Tooltip: ({ formatter }) => { tooltipValue = formatter(revenue); return null; },
+      },
+    });
+    const dateFormat = new Intl.DateTimeFormat(locale === "ar" ? "ar-EG-u-nu-latn" : locale, {
+      day: "numeric",
+      month: "short",
+    });
+    for (const [year, month, lastDay] of [[2026, 2, 28], [2028, 2, 29], [2026, 11, 30], [2026, 12, 31]]) {
+      const series = Array.from({ length: lastDay }, (_, index) => ({
+        bucketStart: `${year}-${String(month).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`,
+        sales: index === 0 ? revenue : 0,
+      }));
+      const render = () => renderToStaticMarkup(createElement(DashboardSalesChart, { series, period: "month" }));
+      const formatDay = (day) => dateFormat.format(new Date(year, month - 1, day, 12));
+      render();
+      assert.equal(typeof resizeChart, "function");
+      resizeChart(570);
+      render();
+      assert.equal(dateLabels.length, lastDay);
+      assert.deepEqual(axes.x.ticks, [1, 6, 12, 18, 24, lastDay].map(formatDay));
+      resizeChart(280);
+      render();
+      assert.deepEqual(axes.x.ticks, [1, 15, lastDay].map(formatDay));
+    }
+    renderToStaticMarkup(createElement(DashboardSalesChart, {
+      series: [{ bucketStart: "2026-12-01", sales: revenue }],
+      period: "week",
+    }));
+    assert.equal(axes.x.ticks, undefined);
+    assert.equal(axes.x.interval, "preserveStartEnd");
+    assert.deepEqual(tooltipValue, [formatted, "chartTooltipSales"]);
+    assert.equal(axes.y.tick.style.direction, "ltr");
+    assert.ok(axes.y.tickMargin >= 8);
+    assert.ok(axes.x.tickMargin >= 8);
+    assert.ok(axes.x.height >= 36);
+  });
+
   test(`dashboard preserves all values, loss semantics and debtor destination (${locale})`, () => {
     const { DashboardTodayKpis } = load("@/app/modules/dashboard/components/dashboard-today-kpis", stubs(locale));
     const values = { sales: 1234567.89, estimatedProfit: -45.67, invoiceCount: 17, collected: 876.54 };

@@ -6,14 +6,21 @@ import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
 import type { LedgerResource } from "../types/personal-ledger.types";
 
 export function usePersonalLedgerResource<T>(
-  load: (signal: AbortSignal) => Promise<T>,
+  load: (signal: AbortSignal) => Promise<T | undefined>,
   delay = 0,
   enabled = true,
+  retainFor?: string,
 ): LedgerResource<T> {
   const t = useTranslations("personalLedger");
   const errorMessage = useApiErrorMessage();
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<{ data: T | null; error: string | null; load?: typeof load; revision?: number }>({
+  const [state, setState] = useState<{
+    data: T | null;
+    error: string | null;
+    load?: typeof load;
+    revision?: number;
+    scope?: string;
+  }>({
     data: null,
     error: null,
   });
@@ -25,20 +32,39 @@ export function usePersonalLedgerResource<T>(
     const timer = setTimeout(() => {
       load(controller.signal)
         .then((data) => {
-          if (!controller.signal.aborted) setState({ data, error: null, load, revision });
+          if (!controller.signal.aborted && data !== undefined)
+            setState({ data, error: null, load, revision, scope: retainFor });
         })
         .catch((error: unknown) => {
-          if (!controller.signal.aborted)
-            setState({ data: null, error: errorMessage(error, fallback), load, revision });
+          if (controller.signal.aborted) return;
+          const message = errorMessage(error, fallback);
+          setState((previous) => ({
+            data: retainFor !== undefined && previous.scope === retainFor ? previous.data : null,
+            error: message,
+            load,
+            revision,
+            scope: retainFor,
+          }));
         });
     }, delay);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [load, delay, revision, errorMessage, fallback, enabled]);
+  }, [load, delay, revision, errorMessage, fallback, enabled, retainFor]);
 
   const retry = useCallback(() => setRevision((value) => value + 1), []);
-  const current = state.load === load && state.revision === revision;
-  return { data: current ? state.data : null, loading: !current, error: current ? state.error : null, retry };
+  const sameScope = state.scope === retainFor;
+  const current = sameScope && state.load === load && state.revision === revision;
+  const hasLoaded = sameScope && retainFor !== undefined && state.data !== null;
+  const error = current ? state.error : null;
+  return {
+    data: current || hasLoaded ? state.data : null,
+    loading: !hasLoaded && !current,
+    hasLoaded,
+    isRefreshing: hasLoaded && !current,
+    actionsDisabled: !current || error !== null,
+    error,
+    retry,
+  };
 }

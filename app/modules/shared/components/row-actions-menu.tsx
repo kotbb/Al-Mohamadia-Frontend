@@ -41,8 +41,10 @@ export function RowActionsMenu({
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [requestedOpen, setOpen] = useState(false);
   const [position, setPosition] = useState<MenuPosition | null>(null);
+  const open = requestedOpen && !disabled;
+  if (disabled && requestedOpen) setOpen(false);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -149,7 +151,7 @@ export function RowActionsMenu({
                         : "text-text-primary hover:bg-surface-muted"
                   }`}
                   onClick={() => {
-                    if (item.disabled) return;
+                    if (disabled || item.disabled) return;
                     close();
                     item.onSelect();
                   }}

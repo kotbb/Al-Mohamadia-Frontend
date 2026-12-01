@@ -1,9 +1,9 @@
 "use client";
 
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 
 import type {
-  ListStatus,
   CategoriesToastState,
   CategoriesConfirmKind,
   CategoryListRow,
@@ -25,10 +25,9 @@ const PAGE_SIZE = 10;
 
 export function useCategories(): UseCategoriesResult {
   const describeError = useApiErrorMessage();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [listStatus, setListStatus] = useState<ListStatus>("loading");
-  const [listError, setListError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const { data, status: listStatus, hasLoaded, isRefreshing, actionsDisabled, error: listError, accept, fail } =
+    useListResult<Category[]>(String(tick));
   const [requestedPage, setPage] = useUrlState("page", 1);
   const [filters, setFilters] = useUrlState<CategoriesFilters>("", { search: "", isActive: "all" });
 
@@ -46,8 +45,6 @@ export function useCategories(): UseCategoriesResult {
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
-    setListStatus("loading");
-    setListError(null);
     setTick((value) => value + 1);
   }, []);
 
@@ -57,28 +54,23 @@ export function useCategories(): UseCategoriesResult {
     listCategories(controller.signal, { includeItemCount: true })
       .then((categoryList) => {
         if (controller.signal.aborted) return;
-        setCategories(categoryList.filter((category) => !category.isDeleted));
-        setListStatus("success");
-        setListError(null);
+        accept(categoryList.filter((category) => !category.isDeleted));
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        const message = describeError(error, "Request failed");
-        setCategories([]);
-        setListError(message);
-        setListStatus("error");
+        fail(describeError(error, "Request failed"));
       });
 
     return () => controller.abort();
-  }, [tick]);
+  }, [accept, describeError, fail]);
 
   const rows = useMemo<CategoryListRow[]>(
     () =>
-      categories.map((category) => ({
+      data?.map((category) => ({
         ...category,
         itemCount: category.itemCount ?? 0,
-      })),
-    [categories],
+      })) ?? [],
+    [data],
   );
 
   const clearToast = useCallback(() => setToast(null), []);
@@ -226,6 +218,9 @@ export function useCategories(): UseCategoriesResult {
     hasFilters: filters.search.trim() !== "" || filters.isActive !== "all",
     listStatus,
     listError,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     formMode,
     isFormOpen,

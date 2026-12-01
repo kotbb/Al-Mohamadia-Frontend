@@ -92,6 +92,9 @@ export type LedgerFormError =
 export interface LedgerResource<T> {
   data: T | null;
   loading: boolean;
+  hasLoaded: boolean;
+  isRefreshing: boolean;
+  actionsDisabled: boolean;
   error: string | null;
   retry: () => void;
 }

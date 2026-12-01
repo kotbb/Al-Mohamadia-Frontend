@@ -9,7 +9,6 @@ import { useAuditHistory } from "@/app/modules/audit/hooks/use-audit-history";
 import { CategoryItemsTable } from "@/app/modules/items/components/category-items-table";
 import { ItemsToolbar } from "@/app/modules/items/components/items-toolbar";
 import { CatalogSummaryCard } from "@/app/modules/items/components/catalog-summary-card";
-import { CatalogPagination } from "@/app/modules/items/components/catalog-pagination";
 import { CategoryToggleButton } from "@/app/modules/shared/components/category-toggle-button";
 import { useCategoryCollapse } from "@/app/modules/shared/hooks/use-category-collapse";
 import { useItemsPage } from "@/app/modules/items/hooks/use-items-page";
@@ -18,6 +17,8 @@ import type { Item } from "@/app/modules/items/types/items.types";
 import { EmptyState } from "@/app/modules/shared/components/empty-state";
 import { ErrorState } from "@/app/modules/shared/components/error-state";
 import { LoadingState } from "@/app/modules/shared/components/loading-state";
+import { ListPagination } from "@/app/modules/shared/components/list-pagination";
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
 import { Button } from "@/app/modules/shared/components/button";
 import { ConfirmDialog } from "@/app/modules/shared/components/row-actions-menu";
 import { Toast } from "@/app/modules/shared/components/toast";
@@ -41,6 +42,9 @@ export function ItemsPage() {
     totalPages,
     setPage,
     status,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     error,
     refresh,
     filters,
@@ -131,8 +135,8 @@ export function ItemsPage() {
       <div className="flex min-h-0 w-full flex-col gap-5">
         <CatalogSummaryCard
           label={t("totalItems")}
-          count={status === "success" ? totalItems : null}
-          isLoading={status === "loading" || status === "idle"}
+          count={hasLoaded ? totalItems : null}
+          isLoading={!hasLoaded && (status === "loading" || status === "idle")}
         />
         <ItemsToolbar
           filters={filters}
@@ -142,32 +146,47 @@ export function ItemsPage() {
           onActiveChange={setIsActive}
         />
 
-        {status === "loading" || status === "idle" ? (
-          <LoadingState message={tShared("loading")} />
-        ) : status === "error" ? (
-          <ErrorState title={t("listError")} message={error ?? undefined} retryLabel={t("retry")} onRetry={refresh} />
-        ) : groupedItems.length === 0 ? (
-          <EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />
-        ) : (
-          <div className="flex flex-col gap-6 pb-2">
-            <div className="flex justify-end">
-              <CategoryToggleButton allCollapsed={allCollapsed} onClick={toggleAll} />
-            </div>
-            {groupedItems.map(({ category, items }) => (
-              <CategoryItemsTable
-                key={category.id}
-                category={category}
-                items={items}
-                isCollapsed={isCategoryCollapsed(category.id)}
-                onToggle={() => toggleCategory(category.id)}
-                onEdit={openEditPage}
-                onDelete={setDeleteTarget}
-                onHistory={(item) => history.openRecord(item.id, item.name)}
-              />
-            ))}
+        <div>
+          {hasLoaded ? <ResultsUpdate isRefreshing={isRefreshing} error={error} onRetry={refresh} /> : null}
+          <div className="flex flex-col gap-5" aria-busy={isRefreshing}>
+            {!hasLoaded ? (
+              status === "error" ? (
+                <ErrorState
+                  title={t("listError")}
+                  message={error ?? undefined}
+                  retryLabel={t("retry")}
+                  onRetry={refresh}
+                />
+              ) : (
+                <LoadingState message={tShared("loading")} />
+              )
+            ) : groupedItems.length === 0 ? (
+              <EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />
+            ) : (
+              <div className="flex flex-col gap-6 pb-2">
+                <div className="flex justify-end">
+                  <CategoryToggleButton allCollapsed={allCollapsed} onClick={toggleAll} />
+                </div>
+                {groupedItems.map(({ category, items }) => (
+                  <CategoryItemsTable
+                    key={category.id}
+                    category={category}
+                    items={items}
+                    isCollapsed={isCategoryCollapsed(category.id)}
+                    actionsDisabled={actionsDisabled}
+                    onToggle={() => toggleCategory(category.id)}
+                    onEdit={openEditPage}
+                    onDelete={setDeleteTarget}
+                    onHistory={(item) => history.openRecord(item.id, item.name)}
+                  />
+                ))}
+              </div>
+            )}
+            {hasLoaded ? (
+              <ListPagination page={page} totalPages={totalPages} disabled={actionsDisabled} onPageChange={setPage} />
+            ) : null}
           </div>
-        )}
-        {status === "success" ? <CatalogPagination page={page} totalPages={totalPages} onPageChange={setPage} /> : null}
+        </div>
       </div>
     </AppShell>
   );

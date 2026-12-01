@@ -190,6 +190,7 @@
     "backHome": "Back to home"
   },
   "shared": {
+    "updating": "Updating results…",
     "collapseAll": "Close all",
     "expandAll": "Expand all",
     "pagination": "Pagination",

@@ -42,7 +42,7 @@ export function PersonalLedgerContactDetailModal({
     },
     [id, page],
   );
-  const resource = usePersonalLedgerResource(load, 0, open && active);
+  const resource = usePersonalLedgerResource(load, 0, open && active, id);
   return (
     <Modal
       {...modal}
@@ -62,11 +62,16 @@ export function PersonalLedgerContactDetailModal({
             <PersonalLedgerTable
               rows={resource.data.movements.items}
               showContact={false}
+              actionsDisabled={resource.actionsDisabled}
               onView={onView}
               onEdit={onEdit}
               onDelete={onDelete}
             />
-            <PersonalLedgerPagination meta={resource.data.movements.meta} onChange={setPage} />
+            <PersonalLedgerPagination
+              meta={resource.data.movements.meta}
+              disabled={resource.actionsDisabled}
+              onChange={setPage}
+            />
           </div>
         ) : null}
       </PersonalLedgerResourceState>

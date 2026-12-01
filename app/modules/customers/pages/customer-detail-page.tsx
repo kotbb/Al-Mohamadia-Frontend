@@ -1,5 +1,7 @@
 "use client";
 
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
+
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -240,23 +242,35 @@ export function CustomerDetailPage({ customerId }: CustomerDetailPageProps) {
           <div className="flex flex-col gap-4">
             <h2 className="text-base font-semibold text-text-primary">{t("paymentHistoryTitle")}</h2>
 
-            <PaymentsTable
-              payments={customerPayments.payments}
-              showCustomer={false}
-              status={customerPayments.status}
-              error={customerPayments.error}
-              onRetry={customerPayments.refresh}
-              onCancel={customerPayments.openCancelConfirm}
-              onHistory={(payment, label) => paymentHistory.openRecord(payment.id, label)}
-            />
+            <div>
+              {customerPayments.hasLoaded ? (
+                <ResultsUpdate
+                  isRefreshing={customerPayments.isRefreshing}
+                  error={customerPayments.error}
+                  onRetry={customerPayments.refresh}
+                />
+              ) : null}
+              <div aria-busy={customerPayments.isRefreshing}>
+                <PaymentsTable
+                  payments={customerPayments.payments}
+                  showCustomer={false}
+                  status={customerPayments.hasLoaded ? "success" : customerPayments.status}
+                  actionsDisabled={customerPayments.actionsDisabled}
+                  error={customerPayments.error}
+                  onRetry={customerPayments.refresh}
+                  onCancel={customerPayments.openCancelConfirm}
+                  onHistory={(payment, label) => paymentHistory.openRecord(payment.id, label)}
+                />
+              </div>
+            </div>
 
-            {customerPayments.status === "success" && customerPayments.totalPages > 1 ? (
+            {customerPayments.hasLoaded && customerPayments.totalPages > 1 ? (
               <div className="flex items-center justify-center gap-3 pt-2">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={customerPayments.page <= 1}
+                  disabled={customerPayments.actionsDisabled || customerPayments.page <= 1}
                   onClick={() => customerPayments.setPage(customerPayments.page - 1)}
                 >
                   {tShared("prevPage")}
@@ -268,7 +282,7 @@ export function CustomerDetailPage({ customerId }: CustomerDetailPageProps) {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={customerPayments.page >= customerPayments.totalPages}
+                  disabled={customerPayments.actionsDisabled || customerPayments.page >= customerPayments.totalPages}
                   onClick={() => customerPayments.setPage(customerPayments.page + 1)}
                 >
                   {tShared("nextPage")}

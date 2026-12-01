@@ -28,13 +28,14 @@ interface AuditLogTableProps {
   error: string | null;
   hasActiveFilters: boolean;
   onRetry: () => void;
+  actionsDisabled?: boolean;
 }
 
 function isChangePair(value: unknown): value is { old: unknown; new: unknown } {
   return typeof value === "object" && value !== null && "old" in value && "new" in value;
 }
 
-export function AuditLogTable({ logs, status, error, hasActiveFilters, onRetry }: AuditLogTableProps) {
+export function AuditLogTable({ logs, status, error, hasActiveFilters, onRetry, actionsDisabled = false }: AuditLogTableProps) {
   const t = useTranslations("audit");
   const tShared = useTranslations("shared");
   const locale = useLocale();
@@ -119,6 +120,7 @@ export function AuditLogTable({ logs, status, error, hasActiveFilters, onRetry }
                 log={log}
                 summary={summary}
                 hasChanges={hasChanges}
+                actionsDisabled={actionsDisabled}
                 isOpen={isOpen}
                 changeEntries={changeEntries}
                 changeColumnLabels={[t("colField"), t("colBefore"), t("colAfter")]}
@@ -143,6 +145,7 @@ function LogRows({
   log,
   summary,
   hasChanges,
+  actionsDisabled,
   isOpen,
   changeEntries,
   changeColumnLabels,
@@ -158,6 +161,7 @@ function LogRows({
   log: AuditLog;
   summary: string;
   hasChanges: boolean;
+  actionsDisabled: boolean;
   isOpen: boolean;
   changeEntries: readonly (readonly [string, string, string])[];
   changeColumnLabels: readonly [string, string, string];
@@ -185,7 +189,8 @@ function LogRows({
             {hasChanges ? (
               <button
                 type="button"
-                className="ds-focus-ring mt-1 inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1 text-sm text-primary hover:bg-primary/15"
+                className="ds-focus-ring mt-1 inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1 text-sm text-primary enabled:hover:bg-primary/15"
+                disabled={actionsDisabled}
                 aria-expanded={isOpen}
                 aria-controls={`audit-changes-${log.id}`}
                 onClick={onToggle}

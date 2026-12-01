@@ -1,8 +1,8 @@
 "use client";
 
+import { useListResult } from "@/app/modules/shared/hooks/use-list-result";
 import { useUrlState } from "@/app/modules/shared/hooks/use-url-state";
 
-import type { ListStatus } from "../types/use-supplier-account-payments.types";
 import { useApiErrorMessage } from "@/lib/api/use-api-error-message";
 
 import { useCallback, useEffect, useState } from "react";
@@ -12,27 +12,25 @@ import {
 } from "@/app/modules/supplier-payments/services/supplier-payments.service";
 import type {
   SupplierPayment,
-  SupplierPaymentListItem,
+  SupplierPaymentListResponse,
 } from "@/app/modules/supplier-payments/types/supplier-payments.types";
 
 const PAGE_SIZE = 10;
 
 export function useSupplierAccountPayments(supplierId: string) {
   const describeError = useApiErrorMessage();
-  const [payments, setPayments] = useState<SupplierPaymentListItem[]>([]);
   const [page, setPage] = useUrlState("paymentPage", 1);
-  const [total, setTotal] = useState(0);
-  const [status, setStatus] = useState<ListStatus>("loading");
-  const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+
+  const requestKey = JSON.stringify([supplierId, page, tick]);
+  const { data, status, hasLoaded, isRefreshing, actionsDisabled, error, accept, fail } =
+    useListResult<SupplierPaymentListResponse>(requestKey, supplierId);
 
   const [confirmPayment, setConfirmPayment] = useState<SupplierPayment | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
   const refresh = useCallback(() => {
-    setStatus("loading");
-    setError(null);
     setTick((prev) => prev + 1);
   }, []);
 
@@ -40,7 +38,6 @@ export function useSupplierAccountPayments(supplierId: string) {
     if (!supplierId) return;
 
     const controller = new AbortController();
-    setStatus("loading");
 
     listSupplierPayments(
       {
@@ -53,21 +50,17 @@ export function useSupplierAccountPayments(supplierId: string) {
       controller.signal,
     )
       .then((result) => {
-        setPayments(result.items);
-        setTotal(result.meta.total);
-        setStatus("success");
-        setError(null);
+        if (!controller.signal.aborted) accept(result);
       })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = describeError(err, "Failed to load supplier payments");
-        setStatus("error");
-        setError(message);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) fail(describeError(error, "Failed to load supplier payments"));
       });
 
     return () => controller.abort();
-  }, [supplierId, page, tick]);
+  }, [supplierId, page, accept, fail, describeError]);
 
+  const payments = data?.items ?? [];
+  const total = data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   function openCancelConfirm(payment: SupplierPayment) {
@@ -102,11 +95,14 @@ export function useSupplierAccountPayments(supplierId: string) {
   return {
     payments,
     total,
-    page,
+    page: data?.meta.page ?? page,
     setPage,
     totalPages,
     status,
     error,
+    hasLoaded,
+    isRefreshing,
+    actionsDisabled,
     refresh,
     confirmPayment,
     isCancelling,

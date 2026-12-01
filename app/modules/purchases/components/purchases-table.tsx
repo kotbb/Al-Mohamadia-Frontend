@@ -16,6 +16,7 @@ interface PurchasesTableProps {
   purchases: PurchaseInvoiceListItem[];
   showSupplier?: boolean;
   status: "idle" | "loading" | "success" | "error";
+  actionsDisabled?: boolean;
   error: string | null;
   onRetry: () => void;
   onCancel?: (purchase: PurchaseInvoice) => void;
@@ -42,6 +43,7 @@ export function PurchasesTable({
   purchases,
   showSupplier = true,
   status,
+  actionsDisabled = false,
   error,
   onRetry,
   onCancel,
@@ -99,25 +101,35 @@ export function PurchasesTable({
               });
             }
 
+            const recordLabel = (
+              <>
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors duration-150 group-hover/record:bg-primary group-hover/record:text-primary-foreground">
+                  <PurchaseBagIcon className="h-4 w-4" />
+                </span>
+                <span className="font-semibold whitespace-nowrap text-text-primary transition-colors group-hover/record:text-primary group-hover/record:underline">
+                  {purchase.invoiceNumber}
+                </span>
+              </>
+            );
             return (
               <NavigableTableRow
                 key={purchase.id}
                 href={`/purchases/${purchase.id}`}
+                disabled={actionsDisabled}
                 className="border-b border-border last:border-b-0 hover:bg-surface-muted/60 transition-colors"
               >
                 {/* Invoice Number */}
                 <td className="px-4 py-3 whitespace-nowrap">
-                  <Link
-                    href={`/purchases/${purchase.id}`}
-                    className="ds-focus-ring group inline-flex items-center gap-3 rounded-xl transition-colors"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors duration-150 group-hover/record:bg-primary group-hover/record:text-primary-foreground">
-                      <PurchaseBagIcon className="h-4 w-4" />
-                    </div>
-                    <span className="font-semibold whitespace-nowrap text-text-primary transition-colors group-hover/record:text-primary group-hover/record:underline">
-                      {purchase.invoiceNumber}
-                    </span>
-                  </Link>
+                  {actionsDisabled ? (
+                    <span className="inline-flex items-center gap-3">{recordLabel}</span>
+                  ) : (
+                    <Link
+                      href={`/purchases/${purchase.id}`}
+                      className="ds-focus-ring group inline-flex items-center gap-3 rounded-xl transition-colors"
+                    >
+                      {recordLabel}
+                    </Link>
+                  )}
                 </td>
 
                 {/* Date */}
@@ -128,7 +140,7 @@ export function PurchasesTable({
                 {/* Supplier */}
                 {showSupplier ? (
                   <td className="px-4 py-3 whitespace-nowrap text-text-primary">
-                    {purchase.supplierId && purchase.supplierName !== null ? (
+                    {!actionsDisabled && purchase.supplierId && purchase.supplierName !== null ? (
                       <Link
                         href={`/suppliers/${purchase.supplierId}?from=/purchases`}
                         className="hover:underline font-medium whitespace-nowrap"
@@ -136,7 +148,7 @@ export function PurchasesTable({
                         {supplierName}
                       </Link>
                     ) : (
-                      <span className="text-text-secondary">-</span>
+                      <span className="text-text-secondary">{supplierName}</span>
                     )}
                   </td>
                 ) : null}
@@ -173,7 +185,7 @@ export function PurchasesTable({
                 {/* Actions */}
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-center gap-2">
-                    {actions.length > 0 ? <RowActionsMenu label={t("colActions")} items={actions} /> : null}
+                    {actions.length > 0 ? <RowActionsMenu label={t("colActions")} items={actions} disabled={actionsDisabled} /> : null}
                   </div>
                 </td>
               </NavigableTableRow>

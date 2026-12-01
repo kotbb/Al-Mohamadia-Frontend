@@ -9,6 +9,7 @@ import { InvoiceShareModal } from "@/app/modules/invoices/components/invoice-sha
 import { useInvoices } from "@/app/modules/invoices/hooks/use-invoices";
 import { Button } from "@/app/modules/shared/components/button";
 import { ConfirmDialog } from "@/app/modules/shared/components/row-actions-menu";
+import { ResultsUpdate } from "@/app/modules/shared/components/results-update";
 import { SurfaceCard } from "@/app/modules/shared/components/surface-card";
 import { Toast } from "@/app/modules/shared/components/toast";
 
@@ -60,36 +61,47 @@ export function CustomerInvoiceHistory({ customerId, onFinancialChange }: Custom
       />
       <div className="flex flex-col gap-4">
         <h2 className="text-base font-semibold text-text-primary">{account("invoiceHistoryTitle")}</h2>
-        <InvoicesList
-          showCustomer={false}
-          invoices={invoices.invoices}
-          status={invoices.listStatus}
-          error={invoices.listError}
-          onRetry={invoices.refresh}
-          actionsDisabled={invoices.actionsDisabled}
-          onEdit={(invoice) => router.push(`/invoices/${invoice.id}/edit`)}
-          onPrint={(invoice) => router.push(`/invoices/${invoice.id}/export`)}
-          onShare={(invoice) => setShareId(invoice.id)}
-          onCancel={invoices.openCancelConfirm}
-          onHistory={(invoice) => history.openRecord(invoice.id, invoice.invoiceNumber)}
-        />
-        {invoices.listStatus === "success" && invoices.totalPages > 1 ? (
+        <div>
+          {invoices.hasLoaded ? (
+            <ResultsUpdate
+              isRefreshing={invoices.isRefreshing}
+              error={invoices.listError}
+              onRetry={invoices.refresh}
+            />
+          ) : null}
+          <div aria-busy={invoices.isRefreshing}>
+            <InvoicesList
+              showCustomer={false}
+              invoices={invoices.invoices}
+              status={invoices.hasLoaded ? "success" : invoices.listStatus}
+              error={invoices.listError}
+              onRetry={invoices.refresh}
+              actionsDisabled={invoices.actionsDisabled}
+              onEdit={(invoice) => router.push(`/invoices/${invoice.id}/edit`)}
+              onPrint={(invoice) => router.push(`/invoices/${invoice.id}/export`)}
+              onShare={(invoice) => setShareId(invoice.id)}
+              onCancel={invoices.openCancelConfirm}
+              onHistory={(invoice) => history.openRecord(invoice.id, invoice.invoiceNumber)}
+            />
+          </div>
+        </div>
+        {invoices.hasLoaded && invoices.totalPages > 1 ? (
           <div className="flex items-center justify-center gap-3 pt-2">
             <Button
               variant="secondary"
               size="sm"
-              disabled={invoices.page <= 1}
+              disabled={invoices.actionsDisabled || invoices.page <= 1}
               onClick={() => invoices.setPage(invoices.page - 1)}
             >
               {shared("prevPage")}
             </Button>
             <span className="text-sm text-text-secondary">
-              {invoices.page} / {invoices.totalPages}
+              {invoices.resolvedPage} / {invoices.totalPages}
             </span>
             <Button
               variant="secondary"
               size="sm"
-              disabled={invoices.page >= invoices.totalPages}
+              disabled={invoices.actionsDisabled || invoices.page >= invoices.totalPages}
               onClick={() => invoices.setPage(invoices.page + 1)}
             >
               {shared("nextPage")}
